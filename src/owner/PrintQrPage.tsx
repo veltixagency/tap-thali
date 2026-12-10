@@ -3,7 +3,7 @@ import * as api from '../lib/api';
 import { tableUrl } from '../lib/format';
 import { t } from '../lib/strings';
 import { useAsync } from '../lib/useAsync';
-import { Button, ErrorState, SkeletonList } from '../ui';
+import { Button, ErrorState, IconPrint, SkeletonList } from '../ui';
 import { useOwner } from './OwnerLayout';
 import { QrImage } from './qr';
 import { chunk } from './qr-utils';
@@ -33,11 +33,13 @@ export function PrintQrPage() {
         <div className="flex gap-2">
           <Link
             to="/owner/tables"
-            className="inline-flex min-h-11 items-center rounded-xl border border-line px-4 font-semibold"
+            className="inline-flex min-h-12 items-center rounded-xl bg-surface-2 px-5 font-bold"
           >
             {t.back}
           </Link>
-          <Button onClick={() => window.print()}>🖨 {t.printNow}</Button>
+          <Button onClick={() => window.print()} icon={<IconPrint size={20} />}>
+            {t.printNow}
+          </Button>
         </div>
       </div>
 

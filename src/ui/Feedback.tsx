@@ -34,13 +34,13 @@ const TONES: Record<Tone, string> = {
   warning: 'bg-warning-soft text-warning',
   danger: 'bg-danger-soft text-danger',
   info: 'bg-info-soft text-info',
-  primary: 'bg-primary-soft text-primary',
+  primary: 'bg-primary-soft text-accent-text',
 };
 
 export function Badge({ tone = 'neutral', children }: { tone?: Tone; children: ReactNode }) {
   return (
     <span
-      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-sm font-semibold ${TONES[tone]}`}
+      className={`inline-flex items-center rounded-full px-3 py-1 text-[13px] font-bold ${TONES[tone]}`}
     >
       {children}
     </span>
@@ -49,7 +49,7 @@ export function Badge({ tone = 'neutral', children }: { tone?: Tone; children: R
 
 export function Skeleton({ className = 'h-5 w-full' }: { className?: string }) {
   return (
-    <span aria-hidden className={`block animate-pulse rounded-lg bg-surface-2 ${className}`} />
+    <span aria-hidden className={`block animate-pulse rounded-2xl bg-surface-2 ${className}`} />
   );
 }
 
@@ -74,7 +74,7 @@ export function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-line bg-surface px-6 py-10 text-center">
+    <div className="flex flex-col items-center gap-2 rounded-3xl bg-surface-2 px-6 py-10 text-center">
       <p className="text-lg font-semibold text-ink">{title}</p>
       {body && <p className="max-w-sm text-base text-muted">{body}</p>}
       {action && <div className="mt-2">{action}</div>}
@@ -92,7 +92,7 @@ export function ErrorState({
   return (
     <div
       role="alert"
-      className="flex flex-col items-center gap-3 rounded-2xl bg-danger-soft px-6 py-8 text-center"
+      className="flex flex-col items-center gap-3 rounded-3xl bg-danger-soft px-6 py-8 text-center"
     >
       <p className="text-base font-semibold text-danger">{message}</p>
       {onRetry && (

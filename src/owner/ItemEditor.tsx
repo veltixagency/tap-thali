@@ -5,7 +5,17 @@ import { compressImage, ACCEPTED_TYPES } from '../lib/image';
 import { t } from '../lib/strings';
 import type { MenuData, MenuItem } from '../lib/types';
 import { fieldErrors, itemSchema } from '../lib/validation';
-import { Button, ConfirmDialog, Input, Modal, Textarea, Toggle, useToast } from '../ui';
+import {
+  Button,
+  ConfirmDialog,
+  IconUpload,
+  Input,
+  Modal,
+  Select,
+  Textarea,
+  Toggle,
+  useToast,
+} from '../ui';
 import { AddOnsEditor } from './AddOnsEditor';
 
 export function ItemEditor({
@@ -19,7 +29,7 @@ export function ItemEditor({
   onDeleted,
 }: {
   restaurantId: string;
-  categoryId: string;
+  categoryId: string | null;
   item: MenuItem | null;
   menu: MenuData;
   sortOrder: number;
@@ -38,6 +48,9 @@ export function ItemEditor({
   const [isVeg, setIsVeg] = useState(item?.is_veg ?? true);
   const [isAvailable, setIsAvailable] = useState(item?.is_available ?? true);
   const [imageUrl, setImageUrl] = useState<string | null>(item?.image_url ?? null);
+  const [category, setCategory] = useState<string>(
+    item?.category_id ?? categoryId ?? menu.categories[0]?.id ?? '',
+  );
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -80,13 +93,17 @@ export function ItemEditor({
       setErrors(fieldErrors(parsed.error));
       return;
     }
+    if (!category) {
+      setErrors({ category: t.chooseCategory });
+      return;
+    }
     setErrors({});
     setBusy(true);
     try {
-      const input = { ...parsed.data, image_url: imageUrl };
+      const input = { ...parsed.data, image_url: imageUrl, category_id: category };
       const result = saved
         ? await api.updateItem(saved.id, input)
-        : await api.createItem(restaurantId, categoryId, input, sortOrder);
+        : await api.createItem(restaurantId, category, input, sortOrder);
       setSaved(result);
       toast.show(t.saved);
       await onChanged();
@@ -101,49 +118,57 @@ export function ItemEditor({
   return (
     <Modal open onClose={onClose} title={saved ? t.editItem : t.addItem} sheet>
       <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
-        <div className="flex items-center gap-4">
-          {imageUrl ? (
-            <img src={imageUrl} alt="" className="h-20 w-20 rounded-2xl object-cover" />
-          ) : (
-            <span
-              aria-hidden
-              className="grid h-20 w-20 place-items-center rounded-2xl bg-surface-2 text-3xl text-muted"
-            >
-              🍽
-            </span>
-          )}
-          <div className="flex flex-col gap-1">
-            <span className="text-sm font-semibold">{t.photo}</span>
-            <div className="flex flex-wrap gap-2">
-              <Button
-                variant="secondary"
-                loading={uploading}
+        <div className="flex flex-col gap-2">
+          <span className="text-[13px] font-medium uppercase tracking-[0.08em] text-ink-2">
+            {t.photo}
+          </span>
+          <div className="flex flex-wrap items-center gap-3">
+            {imageUrl ? (
+              <img src={imageUrl} alt="" className="h-28 w-28 rounded-[18px] object-cover" />
+            ) : (
+              <button
+                type="button"
                 onClick={() => fileInput.current?.click()}
+                disabled={uploading}
+                className="flex h-28 w-28 flex-col items-center justify-center gap-2 rounded-[18px] border-2 border-dashed border-line text-muted hover:border-accent-ui hover:text-accent-text"
               >
-                {imageUrl ? t.changePhoto : t.choosePhoto}
-              </Button>
-              {imageUrl && (
+                <span className="grid h-11 w-11 place-items-center rounded-full bg-chip text-accent-text">
+                  <IconUpload size={22} />
+                </span>
+                <span className="text-sm font-bold">{uploading ? t.uploading : t.addPhoto}</span>
+              </button>
+            )}
+            {imageUrl && (
+              <div className="flex flex-col gap-2">
+                <Button
+                  variant="secondary"
+                  loading={uploading}
+                  onClick={() => fileInput.current?.click()}
+                >
+                  {t.changePhoto}
+                </Button>
                 <Button variant="ghost" onClick={() => setImageUrl(null)}>
                   {t.removePhoto}
                 </Button>
-              )}
-            </div>
-            <input
-              ref={fileInput}
-              type="file"
-              accept={ACCEPTED_TYPES.join(',')}
-              className="sr-only"
-              aria-label={t.choosePhoto}
-              tabIndex={-1}
-              onChange={(e) => void onPhoto(e.target.files?.[0])}
-            />
-            {uploading && <span className="text-sm text-muted">{t.uploading}</span>}
-            {errors.photo && (
-              <span role="alert" className="text-sm font-medium text-danger">
-                {errors.photo}
-              </span>
+              </div>
             )}
           </div>
+          <input
+            ref={fileInput}
+            type="file"
+            accept={ACCEPTED_TYPES.join(',')}
+            className="sr-only"
+            aria-label={t.choosePhoto}
+            tabIndex={-1}
+            onChange={(e) => void onPhoto(e.target.files?.[0])}
+          />
+          {errors.photo ? (
+            <span role="alert" className="text-sm font-medium text-danger">
+              {errors.photo}
+            </span>
+          ) : (
+            <span className="text-sm text-muted">{t.photoHelp}</span>
+          )}
         </div>
 
         <Input
@@ -153,6 +178,18 @@ export function ItemEditor({
           error={errors.name}
           maxLength={80}
         />
+        <Select
+          label={t.category}
+          value={category}
+          onChange={(e) => setCategory(e.target.value)}
+          error={errors.category}
+        >
+          {menu.categories.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </Select>
         <Textarea
           label={t.description}
           value={description}

@@ -13,6 +13,7 @@ import {
   Card,
   EmptyState,
   ErrorState,
+  IconLogout,
   Input,
   Modal,
   OfflineBanner,
@@ -40,11 +41,18 @@ export function AdminPage() {
   return (
     <>
       <OfflineBanner />
-      <header className="flex items-center justify-between border-b border-line bg-surface px-4 py-2">
-        <p className="font-bold">{t.appName} · Admin</p>
-        <Button variant="ghost" onClick={() => void signOut()}>
+      <header className="flex items-center justify-between bg-navy px-4 py-3 text-on-navy">
+        <p className="font-extrabold">
+          {t.appName} <span className="font-medium text-white/80">· Admin</span>
+        </p>
+        <button
+          type="button"
+          onClick={() => void signOut()}
+          className="inline-flex min-h-11 items-center gap-2 rounded-full bg-white/10 px-4 text-sm font-bold hover:bg-white/20"
+        >
+          <IconLogout size={18} />
           {t.signOut}
-        </Button>
+        </button>
       </header>
       <main className="mx-auto max-w-4xl px-4 py-5">
         <RestaurantList />

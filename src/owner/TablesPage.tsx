@@ -18,6 +18,9 @@ import {
   PageHeader,
   SkeletonList,
   useToast,
+  IconDownload,
+  IconPrint,
+  IconRefresh,
 } from '../ui';
 import { useOwner } from './OwnerLayout';
 import { QrImage } from './qr';
@@ -81,9 +84,9 @@ export function TablesPage() {
         actions={
           <Link
             to="/owner/tables/print"
-            className="inline-flex min-h-11 items-center rounded-xl bg-primary px-4 font-semibold text-on-primary hover:bg-primary-hover"
+            className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-primary px-5 text-[15px] font-bold uppercase tracking-wide text-on-primary hover:bg-primary-hover"
           >
-            🖨 {t.printQr}
+            <IconPrint size={20} /> {t.printQr}
           </Link>
         }
       />
@@ -134,6 +137,7 @@ export function TablesPage() {
                 variant="secondary"
                 onClick={() => void download(table)}
                 aria-label={`${t.downloadQr}: ${t.table} ${table.number}`}
+                icon={<IconDownload size={18} />}
               >
                 {t.downloadQr}
               </Button>
@@ -150,6 +154,7 @@ export function TablesPage() {
                     variant="ghost"
                     onClick={() => setRegen(table)}
                     aria-label={`${t.regenerateQr}: ${t.table} ${table.number}`}
+                    icon={<IconRefresh size={18} />}
                   >
                     {t.regenerateQr}
                   </Button>

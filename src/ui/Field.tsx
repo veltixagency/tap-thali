@@ -1,10 +1,13 @@
 import {
   useId,
+  useState,
   type InputHTMLAttributes,
   type ReactNode,
   type SelectHTMLAttributes,
   type TextareaHTMLAttributes,
 } from 'react';
+import { t } from '../lib/strings';
+import { IconEye, IconEyeOff } from './Icons';
 
 interface FieldProps {
   label: string;
@@ -13,7 +16,7 @@ interface FieldProps {
 }
 
 const BOX =
-  'w-full rounded-xl border bg-surface px-3 text-base text-ink placeholder:text-muted disabled:opacity-60';
+  'w-full rounded-[10px] border-2 bg-surface-2 px-4 text-base text-ink placeholder:text-muted focus:border-accent-ui focus:outline-none disabled:opacity-60';
 
 function FieldShell({
   id,
@@ -24,7 +27,10 @@ function FieldShell({
 }: FieldProps & { id: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="text-sm font-semibold text-ink">
+      <label
+        htmlFor={id}
+        className="text-[13px] font-medium uppercase tracking-[0.08em] text-ink-2"
+      >
         {label}
       </label>
       {children}
@@ -51,20 +57,46 @@ export function Input({
   error,
   id: idProp,
   className = '',
+  trailing,
   ...rest
-}: FieldProps & InputHTMLAttributes<HTMLInputElement>) {
+}: FieldProps & InputHTMLAttributes<HTMLInputElement> & { trailing?: ReactNode }) {
   const auto = useId();
   const id = idProp ?? auto;
   return (
     <FieldShell id={id} label={label} help={help} error={error}>
-      <input
-        id={id}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={describedBy(id, error, help)}
-        className={`${BOX} min-h-11 ${error ? 'border-danger' : 'border-line'} ${className}`}
-        {...rest}
-      />
+      <div className="relative">
+        <input
+          id={id}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={describedBy(id, error, help)}
+          className={`${BOX} min-h-12 ${trailing ? 'pr-14' : ''} ${error ? 'border-danger' : 'border-transparent'} ${className}`}
+          {...rest}
+        />
+        {trailing && <div className="absolute inset-y-0 right-1 flex items-center">{trailing}</div>}
+      </div>
     </FieldShell>
+  );
+}
+
+/** Password field with the Figma kit's eye button to show/hide what was typed. */
+export function PasswordInput(props: FieldProps & InputHTMLAttributes<HTMLInputElement>) {
+  const [visible, setVisible] = useState(false);
+  return (
+    <Input
+      {...props}
+      type={visible ? 'text' : 'password'}
+      trailing={
+        <button
+          type="button"
+          onClick={() => setVisible((v) => !v)}
+          aria-label={visible ? t.hidePassword : t.showPassword}
+          aria-pressed={visible}
+          className="grid h-11 w-11 place-items-center rounded-full text-muted hover:text-ink"
+        >
+          {visible ? <IconEyeOff size={20} /> : <IconEye size={20} />}
+        </button>
+      }
+    />
   );
 }
 
@@ -84,7 +116,7 @@ export function Textarea({
         id={id}
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy(id, error, help)}
-        className={`${BOX} min-h-24 py-2.5 ${error ? 'border-danger' : 'border-line'} ${className}`}
+        className={`${BOX} min-h-24 py-2.5 ${error ? 'border-danger' : 'border-transparent'} ${className}`}
         {...rest}
       />
     </FieldShell>
@@ -108,7 +140,7 @@ export function Select({
         id={id}
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy(id, error, help)}
-        className={`${BOX} min-h-11 ${error ? 'border-danger' : 'border-line'} ${className}`}
+        className={`${BOX} min-h-12 ${error ? 'border-danger' : 'border-transparent'} ${className}`}
         {...rest}
       >
         {children}

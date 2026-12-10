@@ -23,7 +23,7 @@ qr-ordering/
 │   ├── owner/                    owner app: login, menu, tables & QR print, settings, staff
 │   ├── admin/                    platform admin: restaurants, suspend, plan date
 │   ├── customer/                 customer menu (phase 3)
-│   ├── ui/                       design system (buttons, fields, modal, toast…) — see /dev/ui in dev
+│   ├── ui/                       design system (Figma Food-kit theme, see docs/DESIGN.md) — /dev/ui in dev
 │   ├── dev/                      component gallery, dev only
 │   ├── lib/                      supabase client, env guard, strings
 │   └── App.tsx                   routes: /t/:qrToken, /owner, /admin

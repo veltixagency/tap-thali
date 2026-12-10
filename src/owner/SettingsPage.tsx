@@ -252,7 +252,7 @@ export function SettingsPage() {
           <h2 className="mb-3 text-lg font-bold">{t.accountSection}</h2>
           <Link
             to="/password"
-            className="inline-flex min-h-11 items-center rounded-xl border border-line px-4 font-semibold"
+            className="inline-flex min-h-12 items-center rounded-xl bg-surface-2 px-5 font-bold"
           >
             {t.changePassword}
           </Link>

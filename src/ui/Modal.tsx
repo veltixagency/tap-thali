@@ -81,24 +81,24 @@ export function Modal({
         aria-labelledby={titleId}
         tabIndex={-1}
         className={`relative flex max-h-[92dvh] w-full flex-col bg-surface shadow-card ${
-          sheet ? 'rounded-t-3xl sm:max-w-lg sm:rounded-3xl' : 'mx-4 max-w-md rounded-3xl'
+          sheet ? 'rounded-t-[28px] sm:max-w-lg sm:rounded-[28px]' : 'mx-4 max-w-md rounded-[28px]'
         }`}
       >
-        <div className="flex items-center justify-between gap-2 border-b border-line px-5 py-3">
-          <h2 id={titleId} className="text-lg font-bold text-ink">
+        <div className="flex items-center justify-between gap-2 px-6 pb-2 pt-5">
+          <h2 id={titleId} className="text-xl font-extrabold text-ink">
             {title}
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label={t.close}
-            className="h-11 w-11 rounded-xl text-2xl leading-none text-muted hover:bg-surface-2"
+            className="grid h-11 w-11 place-items-center rounded-full bg-surface-2 text-2xl leading-none text-ink hover:bg-line"
           >
             ×
           </button>
         </div>
-        <div className="overflow-y-auto px-5 py-4">{children}</div>
-        {footer && <div className="flex gap-3 border-t border-line px-5 py-3">{footer}</div>}
+        <div className="overflow-y-auto px-6 py-4">{children}</div>
+        {footer && <div className="flex gap-3 px-6 pb-6 pt-2">{footer}</div>}
       </div>
     </div>,
     document.body,

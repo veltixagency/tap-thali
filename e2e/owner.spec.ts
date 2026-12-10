@@ -6,6 +6,13 @@ test.describe('sign in', () => {
     await setup(page);
     await login(page, OWNER, 'wrongpass99');
     await expect(page.getByText('Email or password is wrong.')).toBeVisible();
+    // eye button shows / hides the password
+    const field = page.getByLabel('Password', { exact: true });
+    await expect(field).toHaveAttribute('type', 'password');
+    await page.getByRole('button', { name: 'Show password' }).click();
+    await expect(field).toHaveAttribute('type', 'text');
+    await page.getByRole('button', { name: 'Hide password' }).click();
+    await expect(field).toHaveAttribute('type', 'password');
   });
 
   test('first login forces a new password', async ({ page }) => {
@@ -57,7 +64,7 @@ test.describe('menu', () => {
 
     // item
     const drinks = page.locator('section', { has: page.getByRole('heading', { name: 'Drinks' }) });
-    await drinks.getByRole('button', { name: '+ Add item' }).click();
+    await drinks.getByRole('button', { name: 'Add item' }).click();
     const editor = page.getByRole('dialog', { name: 'Add item' });
     await editor.getByLabel('Item name').fill('Sweet Lassi');
     await editor.getByLabel('Price (₹)').fill('-5');
@@ -68,6 +75,7 @@ test.describe('menu', () => {
       .locator('input[type=file]')
       .setInputFiles({ name: 'lassi.png', mimeType: 'image/png', buffer: TINY_PNG });
     await expect(editor.getByRole('button', { name: 'Change photo' })).toBeVisible();
+    await expect(editor.getByLabel('Category')).toHaveValue(/.+/);
     expect(db.uploads[0]).toMatch(
       /^10000000-0000-4000-a000-000000000001\/sweet-lassi-[0-9a-f]{8}\.webp$/,
     );
@@ -112,6 +120,38 @@ test.describe('menu', () => {
     await expect(drinks.getByText('Sweet Lassi')).toHaveCount(0);
     await page.getByRole('button', { name: 'Undo' }).click();
     await expect(drinks.getByText('Sweet Lassi')).toBeVisible();
+  });
+
+  test('round + button adds an item into the chosen category; chips filter the menu', async ({
+    page,
+  }) => {
+    await setup(page, { ready: true });
+    await loginOwner(page);
+    await page.getByRole('button', { name: 'Add item' }).first().click();
+    const editor = page.getByRole('dialog', { name: 'Add item' });
+    await editor.getByLabel('Item name').fill('Gulab Jamun');
+    await editor.getByLabel('Category').selectOption({ label: 'Mains' });
+    await editor.getByLabel('Price (₹)').fill('90');
+    await editor.getByRole('button', { name: 'Save' }).click();
+    await page
+      .getByRole('dialog', { name: 'Edit item' })
+      .getByRole('button', { name: 'Close' })
+      .first()
+      .click();
+    const mains = page.locator('section', { has: page.getByRole('heading', { name: 'Mains' }) });
+    await expect(mains.getByText('Gulab Jamun')).toBeVisible();
+    await expect(mains.getByText('#Mains').first()).toBeVisible();
+
+    const chips = page.getByRole('group', { name: 'Filter by category' });
+    await chips.getByRole('button', { name: /^Starters/ }).click();
+    await expect(chips.getByRole('button', { name: /^Starters/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(page.getByRole('heading', { name: 'Mains' })).toHaveCount(0);
+    await expect(page.getByText('Paneer Tikka')).toBeVisible();
+    await chips.getByRole('button', { name: /^All/ }).click();
+    await expect(page.getByRole('heading', { name: 'Mains' })).toBeVisible();
   });
 
   test('owner of another restaurant sees only their own menu', async ({ page }) => {

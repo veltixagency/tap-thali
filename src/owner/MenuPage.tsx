@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import * as api from '../lib/api';
 import { friendlyError } from '../lib/errors';
 import { t } from '../lib/strings';
@@ -14,6 +15,12 @@ import {
   EmptyState,
   ErrorState,
   IconButton,
+  IconDish,
+  IconDown,
+  IconEdit,
+  IconPlus,
+  IconTrash,
+  IconUp,
   Input,
   Modal,
   PageHeader,
@@ -34,10 +41,23 @@ export function MenuPage() {
   const [categoryModal, setCategoryModal] = useState<
     { mode: 'add' } | { mode: 'rename'; category: Category } | null
   >(null);
-  const [editing, setEditing] = useState<{ categoryId: string; item: MenuItem | null } | null>(
-    null,
-  );
+  const [editing, setEditing] = useState<{
+    categoryId: string | null;
+    item: MenuItem | null;
+  } | null>(null);
   const [deleteCategory, setDeleteCategory] = useState<Category | null>(null);
+  const [filter, setFilter] = useState<string | 'all'>('all');
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  // The round "+" in the owner bar opens "Add item" here (category chosen in the form).
+  const addRequest = (location.state as { addItem?: number } | null)?.addItem;
+  useEffect(() => {
+    if (addRequest && isOwner && data) {
+      setEditing({ categoryId: null, item: null });
+      navigate(location.pathname, { replace: true, state: null });
+    }
+  }, [addRequest, isOwner, data, navigate, location.pathname]);
 
   if (loading && !data) return <SkeletonList rows={5} />;
   if (error || !data) return <ErrorState onRetry={() => void reload()} />;
@@ -97,139 +117,187 @@ export function MenuPage() {
           }
         />
       ) : (
-        <div className="flex flex-col gap-4">
-          {menu.categories.map((cat, index) => {
-            const items = menu.items.filter((i) => i.category_id === cat.id);
-            return (
-              <Card key={cat.id} className="p-0">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2">
-                  <div className="flex items-center gap-2">
-                    <h2 className="text-lg font-bold">{cat.name}</h2>
-                    {!cat.is_active && <Badge>{t.hiddenBadge}</Badge>}
-                    <span className="text-sm text-muted">· {items.length}</span>
-                  </div>
-                  {isOwner && (
-                    <div className="flex items-center">
-                      <IconButton
-                        label={`${t.moveUp}: ${cat.name}`}
-                        disabled={index === 0}
-                        onClick={() => void move(index, -1)}
-                      >
-                        ↑
-                      </IconButton>
-                      <IconButton
-                        label={`${t.moveDown}: ${cat.name}`}
-                        disabled={index === menu.categories.length - 1}
-                        onClick={() => void move(index, 1)}
-                      >
-                        ↓
-                      </IconButton>
-                      <IconButton
-                        label={`${t.renameCategory}: ${cat.name}`}
-                        onClick={() => setCategoryModal({ mode: 'rename', category: cat })}
-                      >
-                        ✎
-                      </IconButton>
-                      <Button
-                        variant="ghost"
-                        className="whitespace-nowrap px-2 text-sm"
-                        aria-label={`${cat.is_active ? t.hideCategory : t.showCategory}: ${cat.name}`}
-                        onClick={() =>
-                          void run(
-                            () => api.updateCategory(cat.id, { is_active: !cat.is_active }),
-                            t.saved,
-                          )
-                        }
-                      >
-                        {cat.is_active ? t.hide : t.show}
-                      </Button>
-                      <IconButton
-                        label={`${t.delete}: ${cat.name}`}
-                        onClick={() => setDeleteCategory(cat)}
-                      >
-                        🗑
-                      </IconButton>
-                    </div>
-                  )}
-                </div>
+        <>
+          <div
+            role="group"
+            aria-label={t.filterByCategory}
+            className="-mx-4 mb-4 flex gap-2 overflow-x-auto px-4 pb-1"
+          >
+            {[{ id: 'all', name: t.allCategories }, ...menu.categories].map((c) => {
+              const count =
+                c.id === 'all'
+                  ? menu.items.length
+                  : menu.items.filter((i) => i.category_id === c.id).length;
+              const active = filter === c.id;
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setFilter(c.id)}
+                  className={`inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-bold shadow-card transition-colors ${
+                    active ? 'bg-accent text-on-accent' : 'bg-surface text-ink-2 hover:bg-surface-2'
+                  }`}
+                >
+                  {c.name}
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-xs ${active ? 'bg-white/70' : 'bg-surface-2'}`}
+                  >
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
 
-                {items.length === 0 ? (
-                  <p className="px-4 py-4 text-base text-muted">{t.noItems}</p>
-                ) : (
-                  <ul className="divide-y divide-line">
-                    {items.map((item) => (
-                      <li
-                        key={item.id}
-                        className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3"
-                      >
-                        {item.image_url ? (
-                          <img
-                            src={item.image_url}
-                            alt=""
-                            loading="lazy"
-                            className="h-12 w-12 shrink-0 rounded-xl object-cover sm:h-14 sm:w-14"
-                          />
-                        ) : (
-                          <span
-                            aria-hidden
-                            className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-surface-2 text-xl text-muted sm:h-14 sm:w-14"
-                          >
-                            🍽
-                          </span>
-                        )}
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2">
-                            <VegMark veg={item.is_veg} />
-                            <p
-                              className={`text-base font-semibold break-words ${item.is_available ? '' : 'text-muted line-through'}`}
+          <div className="flex flex-col gap-5">
+            {menu.categories.map((cat, index) => {
+              if (filter !== 'all' && filter !== cat.id) return null;
+              const items = menu.items.filter((i) => i.category_id === cat.id);
+              return (
+                <Card key={cat.id} className="p-0">
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-5 pb-2 pt-4">
+                    <div className="flex items-center gap-2">
+                      <h2 className="text-xl font-extrabold">{cat.name}</h2>
+                      {!cat.is_active && <Badge>{t.hiddenBadge}</Badge>}
+                      <span className="text-sm font-bold text-muted">{items.length}</span>
+                    </div>
+                    {isOwner && (
+                      <div className="flex items-center gap-1">
+                        <IconButton
+                          label={`${t.moveUp}: ${cat.name}`}
+                          disabled={index === 0}
+                          onClick={() => void move(index, -1)}
+                          className="rounded-full bg-surface-2"
+                        >
+                          <IconUp size={18} />
+                        </IconButton>
+                        <IconButton
+                          label={`${t.moveDown}: ${cat.name}`}
+                          disabled={index === menu.categories.length - 1}
+                          onClick={() => void move(index, 1)}
+                          className="rounded-full bg-surface-2"
+                        >
+                          <IconDown size={18} />
+                        </IconButton>
+                        <IconButton
+                          label={`${t.renameCategory}: ${cat.name}`}
+                          onClick={() => setCategoryModal({ mode: 'rename', category: cat })}
+                          className="rounded-full bg-surface-2"
+                        >
+                          <IconEdit size={18} />
+                        </IconButton>
+                        <button
+                          type="button"
+                          className="min-h-11 whitespace-nowrap rounded-full px-3 text-sm font-bold text-accent-text hover:bg-primary-soft"
+                          aria-label={`${cat.is_active ? t.hideCategory : t.showCategory}: ${cat.name}`}
+                          onClick={() =>
+                            void run(
+                              () => api.updateCategory(cat.id, { is_active: !cat.is_active }),
+                              t.saved,
+                            )
+                          }
+                        >
+                          {cat.is_active ? t.hide : t.show}
+                        </button>
+                        <IconButton
+                          label={`${t.delete}: ${cat.name}`}
+                          onClick={() => setDeleteCategory(cat)}
+                          className="rounded-full bg-surface-2"
+                        >
+                          <IconTrash size={18} />
+                        </IconButton>
+                      </div>
+                    )}
+                  </div>
+
+                  {items.length === 0 ? (
+                    <p className="px-5 py-4 text-base text-muted">{t.noItems}</p>
+                  ) : (
+                    <ul className="flex flex-col gap-1 px-2">
+                      {items.map((item) => (
+                        <li
+                          key={item.id}
+                          className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl px-3 py-3 hover:bg-surface-2/60"
+                        >
+                          {item.image_url ? (
+                            <img
+                              src={item.image_url}
+                              alt=""
+                              loading="lazy"
+                              className="h-[72px] w-[72px] shrink-0 rounded-[18px] object-cover"
+                            />
+                          ) : (
+                            <span
+                              aria-hidden
+                              className="grid h-[72px] w-[72px] shrink-0 place-items-center rounded-[18px] bg-chip text-accent-text"
                             >
-                              {item.name}
+                              <IconDish size={30} />
+                            </span>
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <p className="text-sm font-medium text-accent-text">#{cat.name}</p>
+                            <div className="flex items-center gap-2">
+                              <VegMark veg={item.is_veg} />
+                              <p
+                                className={`break-words text-base font-bold ${item.is_available ? '' : 'text-muted line-through'}`}
+                              >
+                                {item.name}
+                              </p>
+                            </div>
+                            <p className="mt-0.5 text-base font-bold text-ink-2">
+                              {formatRupees(item.price)}
+                              {!item.is_available && (
+                                <span className="font-medium text-muted"> · {t.outOfStock}</span>
+                              )}
                             </p>
                           </div>
-                          <p className="text-sm text-muted">
-                            {formatRupees(item.price)}
-                            {!item.is_available && ` · ${t.outOfStock}`}
-                          </p>
-                        </div>
-                        {isOwner ? (
-                          <div className="flex w-full justify-end gap-2 sm:w-auto">
-                            <button
-                              type="button"
-                              role="switch"
-                              aria-checked={item.is_available}
-                              aria-label={`${t.available}: ${item.name}`}
-                              onClick={() => void toggleAvailable(item, !item.is_available)}
-                              className={`min-h-11 whitespace-nowrap rounded-xl px-3 text-sm font-semibold ${item.is_available ? 'bg-success-soft text-success' : 'bg-danger-soft text-danger'}`}
-                            >
-                              {item.is_available ? t.available : t.outOfStock}
-                            </button>
-                            <Button
-                              variant="secondary"
-                              onClick={() => setEditing({ categoryId: cat.id, item })}
-                              aria-label={`${t.edit}: ${item.name}`}
-                            >
-                              {t.edit}
-                            </Button>
-                          </div>
-                        ) : null}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                {isOwner && (
-                  <div className="border-t border-line px-4 py-2">
-                    <Button
-                      variant="ghost"
-                      onClick={() => setEditing({ categoryId: cat.id, item: null })}
-                    >
-                      + {t.addItem}
-                    </Button>
-                  </div>
-                )}
-              </Card>
-            );
-          })}
-        </div>
+                          {isOwner ? (
+                            <div className="flex w-full justify-end gap-2 sm:w-auto">
+                              <button
+                                type="button"
+                                role="switch"
+                                aria-checked={item.is_available}
+                                aria-label={`${t.available}: ${item.name}`}
+                                onClick={() => void toggleAvailable(item, !item.is_available)}
+                                className={`min-h-11 whitespace-nowrap rounded-xl px-4 text-sm font-bold ${
+                                  item.is_available
+                                    ? 'bg-success-soft text-success'
+                                    : 'border border-danger text-danger'
+                                }`}
+                              >
+                                {item.is_available ? t.available : t.outOfStock}
+                              </button>
+                              <Button
+                                variant="secondary"
+                                onClick={() => setEditing({ categoryId: cat.id, item })}
+                                aria-label={`${t.edit}: ${item.name}`}
+                              >
+                                {t.edit}
+                              </Button>
+                            </div>
+                          ) : null}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {isOwner && (
+                    <div className="px-5 pb-4 pt-2">
+                      <button
+                        type="button"
+                        onClick={() => setEditing({ categoryId: cat.id, item: null })}
+                        className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-line font-bold text-accent-text hover:bg-primary-soft"
+                      >
+                        <IconPlus size={18} />
+                        {t.addItem}
+                      </button>
+                    </div>
+                  )}
+                </Card>
+              );
+            })}
+          </div>
+        </>
       )}
 
       <CategoryModal
@@ -274,7 +342,7 @@ export function MenuPage() {
           categoryId={editing.categoryId}
           item={editing.item}
           menu={menu}
-          sortOrder={menu.items.filter((i) => i.category_id === editing.categoryId).length}
+          sortOrder={menu.items.length}
           onClose={() => setEditing(null)}
           onChanged={reload}
           onDeleted={(item) => {

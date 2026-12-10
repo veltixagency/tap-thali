@@ -1,11 +1,25 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { Navigate, Outlet } from 'react-router-dom';
+import { Navigate, Outlet, useNavigate } from 'react-router-dom';
 import { fetchRestaurant } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { t } from '../lib/strings';
 import type { Restaurant, StaffRow } from '../lib/types';
 import { useAsync } from '../lib/useAsync';
-import { ErrorState, OfflineBanner, Spinner, TabBar, type TabItem } from '../ui';
+import {
+  ErrorState,
+  IconChart,
+  IconGrid,
+  IconHistory,
+  IconLogout,
+  IconMenu,
+  IconPlus,
+  IconQr,
+  IconUser,
+  OfflineBanner,
+  Spinner,
+  TabBar,
+  type TabItem,
+} from '../ui';
 
 interface OwnerCtx {
   restaurant: Restaurant;
@@ -33,12 +47,12 @@ function readDark() {
 }
 
 const NAV: TabItem[] = [
-  { to: '/owner', label: t.navLive, icon: '◉', end: true },
-  { to: '/owner/menu', label: t.navMenu, icon: '☰' },
-  { to: '/owner/tables', label: t.navTables, icon: '▦' },
-  { to: '/owner/history', label: t.navHistory, icon: '⟲' },
-  { to: '/owner/analytics', label: t.navAnalytics, icon: '▥' },
-  { to: '/owner/settings', label: t.navSettings, icon: '⚙' },
+  { to: '/owner', label: t.navLive, icon: <IconGrid />, end: true },
+  { to: '/owner/menu', label: t.navMenu, icon: <IconMenu /> },
+  { to: '/owner/tables', label: t.navTables, icon: <IconQr /> },
+  { to: '/owner/history', label: t.navHistory, icon: <IconHistory />, mobile: false },
+  { to: '/owner/analytics', label: t.navAnalytics, icon: <IconChart />, mobile: false },
+  { to: '/owner/settings', label: t.navSettings, icon: <IconUser /> },
 ];
 
 function FullScreen({ children }: { children: ReactNode }) {
@@ -48,6 +62,7 @@ function FullScreen({ children }: { children: ReactNode }) {
 /** Guards every /owner page: must be signed in, linked to a restaurant, and past the forced password change. */
 export function OwnerLayout() {
   const { status, staff, isAdmin, signOut } = useAuth();
+  const navigate = useNavigate();
   const [dark, setDarkState] = useState(readDark);
   const restaurantId = staff?.restaurant_id ?? null;
   const {
@@ -102,35 +117,52 @@ export function OwnerLayout() {
     <Ctx.Provider value={{ restaurant, setRestaurant: setData, staff, isOwner, dark, setDark }}>
       <OfflineBanner />
       <div className="flex min-h-dvh flex-col">
-        <header className="no-print sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-line bg-surface/95 px-4 py-2 backdrop-blur">
+        <header className="no-print sticky top-0 z-30 flex items-center justify-between gap-3 bg-surface/95 px-4 py-3 backdrop-blur md:border-b md:border-line">
           <div className="flex min-w-0 items-center gap-3">
             {restaurant.logo_url ? (
-              <img src={restaurant.logo_url} alt="" className="h-9 w-9 rounded-lg object-cover" />
+              <img
+                src={restaurant.logo_url}
+                alt=""
+                className="h-10 w-10 rounded-full object-cover"
+              />
             ) : (
               <span
                 aria-hidden
-                className="grid h-9 w-9 place-items-center rounded-lg bg-primary font-bold text-on-primary"
+                className="grid h-10 w-10 place-items-center rounded-full bg-navy font-extrabold text-on-navy"
               >
                 {restaurant.name.slice(0, 1)}
               </span>
             )}
             <div className="min-w-0">
-              <p className="truncate text-base font-bold">{restaurant.name}</p>
-              <p className="text-xs text-muted">
+              <p className="text-xs font-bold uppercase tracking-[0.08em] text-accent-text">
                 {isOwner ? t.owner : (staff.display_name ?? t.staffRole)}
               </p>
+              <p className="truncate text-base font-bold">{restaurant.name}</p>
             </div>
           </div>
           <button
             type="button"
             onClick={() => void signOut()}
-            className="min-h-11 rounded-xl px-3 text-sm font-semibold text-muted hover:bg-surface-2"
+            className="inline-flex min-h-11 items-center gap-2 rounded-full bg-surface-2 px-4 text-sm font-bold text-ink hover:bg-line"
           >
+            <IconLogout size={18} />
             {t.signOut}
           </button>
         </header>
         <div className="flex flex-1">
-          <TabBar items={NAV} label={t.ownerNav} />
+          <TabBar
+            items={NAV}
+            label={t.ownerNav}
+            action={
+              isOwner
+                ? {
+                    label: t.addItem,
+                    icon: <IconPlus size={26} />,
+                    onClick: () => navigate('/owner/menu', { state: { addItem: Date.now() } }),
+                  }
+                : undefined
+            }
+          />
           <main className="mx-auto w-full max-w-5xl flex-1 px-4 pb-28 pt-5 md:pb-10">
             <Outlet />
           </main>

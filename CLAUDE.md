@@ -40,7 +40,7 @@ React + Vite + TypeScript (strict) + Tailwind + React Router + zod · Supabase (
 - Every screen has loading (skeleton), empty and error states. Offline banner when network drops.
 - Destructive actions need confirmation. Never show fake success; show real result from the server.
 - Simple words for owners and customers. All UI strings in `src/lib/strings.ts` (Hindi can be added later).
-- Use the design system in `src/ui`; no one-off colours or spacing.
+- Use the design system in `src/ui`; no one-off colours or spacing. Theme and its rules: `docs/DESIGN.md` (Figma "Food Delivery App" look, AA-safe).
 
 ## Teaching rule
 The owner of this repo is learning. After each step explain in simple words: what you built, why, which files matter, and the exact commands to run it.

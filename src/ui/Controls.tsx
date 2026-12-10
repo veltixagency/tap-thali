@@ -35,7 +35,7 @@ export function Toggle({
         aria-describedby={description ? `${id}-desc` : undefined}
         disabled={disabled}
         onClick={() => onChange(!checked)}
-        className={`relative inline-flex h-8 w-14 shrink-0 items-center rounded-full transition-colors disabled:opacity-50 ${checked ? 'bg-success' : 'bg-line'}`}
+        className={`relative inline-flex h-8 w-14 shrink-0 items-center rounded-full transition-colors disabled:opacity-50 ${checked ? 'bg-accent-ui' : 'bg-muted/45'}`}
       >
         <span
           aria-hidden
@@ -62,7 +62,7 @@ export function Stepper({
 }) {
   return (
     <div
-      className="inline-flex items-center rounded-xl border border-line bg-surface"
+      className="inline-flex items-center gap-1 rounded-full bg-navy p-1 text-on-navy"
       role="group"
       aria-label={label}
     >
@@ -71,11 +71,11 @@ export function Stepper({
         aria-label={`Decrease ${label}`}
         disabled={value <= min}
         onClick={() => onChange(Math.max(min, value - 1))}
-        className="h-11 w-11 text-xl font-bold text-primary disabled:text-muted disabled:opacity-50"
+        className="grid h-10 w-10 place-items-center rounded-full bg-white/15 text-xl font-bold disabled:opacity-40"
       >
         −
       </button>
-      <span className="min-w-8 text-center text-base font-semibold tabular-nums" aria-live="polite">
+      <span className="min-w-8 text-center text-base font-bold tabular-nums" aria-live="polite">
         {value}
       </span>
       <button
@@ -83,7 +83,7 @@ export function Stepper({
         aria-label={`Increase ${label}`}
         disabled={value >= max}
         onClick={() => onChange(Math.min(max, value + 1))}
-        className="h-11 w-11 text-xl font-bold text-primary disabled:text-muted disabled:opacity-50"
+        className="grid h-10 w-10 place-items-center rounded-full bg-white/15 text-xl font-bold disabled:opacity-40"
       >
         +
       </button>

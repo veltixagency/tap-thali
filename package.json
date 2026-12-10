@@ -18,6 +18,7 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@fontsource/sen": "^5.3.1",
     "@supabase/supabase-js": "^2.120.0",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",

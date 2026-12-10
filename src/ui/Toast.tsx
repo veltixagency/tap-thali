@@ -23,9 +23,9 @@ interface ToastApi {
 const ToastContext = createContext<ToastApi | null>(null);
 
 const TONE: Record<ToastTone, string> = {
-  success: 'bg-ink text-bg',
+  success: 'bg-navy text-on-navy',
   error: 'bg-danger text-white',
-  info: 'bg-ink text-bg',
+  info: 'bg-navy text-on-navy',
 };
 
 export function ToastProvider({ children }: { children: ReactNode }) {
