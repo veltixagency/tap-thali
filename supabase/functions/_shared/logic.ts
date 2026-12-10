@@ -17,6 +17,17 @@ export const CreateOwnerInput = z
 
 export type CreateOwnerInput = z.infer<typeof CreateOwnerInput>;
 
+export const CreateStaffInput = z
+  .object({
+    displayName: z.string().trim().min(1).max(60),
+    email: z.email().trim().toLowerCase().max(254),
+    canDiscount: z.boolean().default(false),
+    canMarkPaid: z.boolean().default(false),
+  })
+  .strict();
+
+export type CreateStaffInput = z.infer<typeof CreateStaffInput>;
+
 const LETTERS = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ';
 const DIGITS = '23456789';
 const ALL = LETTERS + DIGITS;

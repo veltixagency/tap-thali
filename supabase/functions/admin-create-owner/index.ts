@@ -11,7 +11,7 @@ import {
   isAllowedOrigin,
   mapCreateError,
   type ErrorCode,
-} from './logic.ts';
+} from '../_shared/logic.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY')!;

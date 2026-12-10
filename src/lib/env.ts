@@ -1,16 +1,23 @@
-import { z } from 'zod';
-
 /**
  * Only public values are allowed here. Anything read in the browser is visible to everyone,
  * so secrets (service role key, Turnstile secret) must never be added to this file.
  */
-const EnvSchema = z.object({
-  VITE_SUPABASE_URL: z.url(),
-  VITE_SUPABASE_ANON_KEY: z.string().min(20),
-  VITE_TURNSTILE_SITE_KEY: z.string().optional().default(''),
-});
+// Hand-written checks (no zod here) keep the first page small for customers' phones.
+export interface PublicEnv {
+  VITE_SUPABASE_URL: string;
+  VITE_SUPABASE_ANON_KEY: string;
+  VITE_TURNSTILE_SITE_KEY: string;
+}
 
-export type PublicEnv = z.infer<typeof EnvSchema>;
+function isHttpUrl(v: unknown): v is string {
+  if (typeof v !== 'string') return false;
+  try {
+    const u = new URL(v);
+    return u.protocol === 'https:' || u.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
 
 const FORBIDDEN = /service[_-]?role|secret/i;
 
@@ -25,12 +32,19 @@ export function parsePublicEnv(raw: Record<string, unknown>): PublicEnv {
       throw new Error('Refusing to start: a service role key was found in public env.');
     }
   }
-  const parsed = EnvSchema.safeParse(raw);
-  if (!parsed.success) {
+  const url = raw.VITE_SUPABASE_URL;
+  const key = raw.VITE_SUPABASE_ANON_KEY;
+  if (!isHttpUrl(url) || typeof key !== 'string' || key.length < 20) {
     throw new Error('Missing or invalid public env. Copy .env.example to .env and fill it in.');
   }
-  assertNotServiceRoleKey(parsed.data.VITE_SUPABASE_ANON_KEY);
-  return parsed.data;
+  assertNotServiceRoleKey(key);
+  const turnstile =
+    typeof raw.VITE_TURNSTILE_SITE_KEY === 'string' ? raw.VITE_TURNSTILE_SITE_KEY : '';
+  return {
+    VITE_SUPABASE_URL: url,
+    VITE_SUPABASE_ANON_KEY: key,
+    VITE_TURNSTILE_SITE_KEY: turnstile,
+  };
 }
 
 /** A Supabase key is a JWT; refuse to run if someone pasted the service_role key by mistake. */

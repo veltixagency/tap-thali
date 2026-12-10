@@ -1,0 +1,88 @@
+/** Row shapes the app reads. They mirror the tables in supabase/migrations. */
+
+export interface Restaurant {
+  id: string;
+  name: string;
+  slug: string;
+  logo_url: string | null;
+  brand_color: string;
+  upi_id: string | null;
+  upi_payee_name: string | null;
+  tax_percent: number;
+  strict_mode: boolean;
+  geo_lat: number | null;
+  geo_lng: number | null;
+  geo_radius_m: number;
+  is_active: boolean;
+  plan_expires_at: string | null;
+  created_at: string;
+}
+
+export interface StaffRow {
+  restaurant_id: string;
+  user_id: string;
+  role: 'owner' | 'staff';
+  display_name: string | null;
+  can_discount: boolean;
+  can_mark_paid: boolean;
+  must_change_password: boolean;
+}
+
+export interface Category {
+  id: string;
+  restaurant_id: string;
+  name: string;
+  sort_order: number;
+  is_active: boolean;
+}
+
+export interface MenuItem {
+  id: string;
+  restaurant_id: string;
+  category_id: string;
+  name: string;
+  description: string | null;
+  price: number;
+  cost_price: number | null;
+  image_url: string | null;
+  is_veg: boolean;
+  is_available: boolean;
+  sort_order: number;
+}
+
+export interface ModifierGroup {
+  id: string;
+  restaurant_id: string;
+  item_id: string;
+  name: string;
+  min_select: number;
+  max_select: number;
+  sort_order: number;
+}
+
+export interface ModifierOption {
+  id: string;
+  restaurant_id: string;
+  group_id: string;
+  name: string;
+  price: number;
+  is_available: boolean;
+  sort_order: number;
+}
+
+export interface DiningTable {
+  id: string;
+  restaurant_id: string;
+  number: number;
+  label: string | null;
+  qr_token: string;
+  is_active: boolean;
+  is_open: boolean;
+}
+
+export interface MenuData {
+  categories: Category[];
+  items: MenuItem[];
+  groups: ModifierGroup[];
+  options: ModifierOption[];
+}

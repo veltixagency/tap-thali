@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CreateOwnerInput,
+  CreateStaffInput,
   corsHeaders,
   generateTempPassword,
   isAllowedOrigin,
@@ -79,5 +80,21 @@ describe('error mapping never leaks raw errors', () => {
     ).toBe('SLUG_IN_USE');
     expect(mapCreateError('connection reset by peer at 10.0.0.3')).toBe('SERVER_ERROR');
     expect(mapCreateError(undefined)).toBe('SERVER_ERROR');
+  });
+});
+
+describe('owner-create-staff input', () => {
+  it('accepts a waiter with defaults', () => {
+    expect(CreateStaffInput.parse({ displayName: 'Raju', email: 'Raju@Spice.in' })).toEqual({
+      displayName: 'Raju',
+      email: 'raju@spice.in',
+      canDiscount: false,
+      canMarkPaid: false,
+    });
+  });
+  it('refuses a restaurant id sent by the browser (restaurant comes from the login)', () => {
+    expect(
+      CreateStaffInput.safeParse({ displayName: 'Raju', email: 'r@s.in', restaurantId: 'x' }).success,
+    ).toBe(false);
   });
 });

@@ -1,0 +1,74 @@
+import { t } from './strings';
+
+/** Friendly text for every error code the database and Edge Functions return. */
+const MESSAGES: Record<string, string> = {
+  AUTH_REQUIRED: 'Please sign in again.',
+  NOT_ALLOWED: "You don't have permission for this.",
+  NOT_FOUND: 'Not found. It may have been removed.',
+  INPUT_INVALID: 'Please check what you entered.',
+  INPUT_TOO_LONG: 'Please keep it shorter.',
+  QR_INVALID: 'This QR is not valid. Please ask staff.',
+  RESTAURANT_PAUSED: 'Ordering is paused right now.',
+  TABLE_CLOSED: 'Please ask staff to open your table.',
+  TABLE_INACTIVE: 'This table is not in use.',
+  DEVICE_BLOCKED: 'Ordering is not available from this phone.',
+  PENDING_ORDER_EXISTS: 'Please wait, your last order is being confirmed.',
+  TOO_MANY_ORDERS: 'Too many orders. Please wait a few minutes.',
+  ITEMS_INVALID: 'Please check your cart.',
+  ITEM_UNAVAILABLE: 'Sorry, an item just went out of stock.',
+  OPTION_INVALID: 'Please check the item options.',
+  NO_ACTIVE_SESSION: 'This bill is closed.',
+  NOTHING_TO_BILL: 'Nothing to bill yet.',
+  ORDER_NOT_CANCELLABLE: "This order can't be cancelled now.",
+  ORDER_ALREADY_DECIDED: 'Already done.',
+  SESSION_CLOSED: 'This bill is closed.',
+  REASON_REQUIRED: 'Please write a reason.',
+  DISCOUNT_TOO_LARGE: 'Discount is more than the bill.',
+  PENDING_ORDERS: 'Accept or reject pending orders first.',
+  PAYMENT_INVALID: 'Check payment details.',
+  PAYMENT_TOTAL_MISMATCH: 'Payment must equal the bill total.',
+  SESSION_NOT_PAID: 'This bill is not paid.',
+  UNDO_WINDOW_OVER: 'Undo time is over. The owner can reopen the bill.',
+  TABLE_HAS_NEW_SESSION: 'A new bill already started on this table.',
+  TABLE_HAS_OPEN_SESSION: 'This table has an open bill.',
+  DELETE_NOT_ALLOWED: "History can't be deleted.",
+  EMAIL_IN_USE: 'This email already has a login.',
+  SLUG_IN_USE: 'This short name is already taken.',
+  ORIGIN_NOT_ALLOWED: 'This website is not allowed to do that.',
+  METHOD_NOT_ALLOWED: t.genericError,
+  SERVER_ERROR: t.genericError,
+};
+
+/** Postgres constraint errors that can reach the owner app on direct edits. */
+const PG_CODES: Record<string, string> = {
+  '23505': 'This already exists.',
+  '23514': 'Please check what you entered.',
+  '23503': 'This is linked to something that no longer exists.',
+  '42501': "You don't have permission for this.",
+};
+
+interface ErrLike {
+  message?: string;
+  code?: string;
+  error?: string;
+}
+
+/** Turns any thrown/returned error into one short sentence. Never shows SQL or stack traces. */
+export function friendlyError(err: unknown): string {
+  if (!err) return t.genericError;
+  if (typeof err === 'string') return MESSAGES[err] ?? t.genericError;
+  const e = err as ErrLike;
+  const code = (e.error ?? e.message ?? '').trim();
+  if (MESSAGES[code]) return MESSAGES[code];
+  if (e.code && PG_CODES[e.code]) return PG_CODES[e.code];
+  if (/invalid login credentials/i.test(e.message ?? '')) return t.wrongLogin;
+  if (/rate limit|too many/i.test(e.message ?? '')) return t.tooManyAttempts;
+  if (/failed to fetch|network/i.test(e.message ?? '')) return t.offline;
+  return t.genericError;
+}
+
+export function errorCode(err: unknown): string | null {
+  const e = err as ErrLike | null;
+  const code = (e?.error ?? e?.message ?? '').trim();
+  return MESSAGES[code] ? code : null;
+}

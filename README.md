@@ -7,8 +7,8 @@ Customer table pe QR scan karta hai, bina signup ke order karta hai, owner verif
 | Phase | Kya | Status |
 | --- | --- | --- |
 | 1 | Foundation: database, security, RPC functions, admin Edge Function, tests, CI | ✅ Done |
-| 2 | Design system + owner/admin app | ⏳ Next |
-| 3 | Customer ordering + live owner popup | — |
+| 2 | Design system + owner/admin app | ✅ Done |
+| 3 | Customer ordering + live owner popup | ⏳ Next |
 | 4 | Bill, payment, history, analytics, backup | — |
 | 5 | Security audit, polish, free deploy | — |
 
@@ -20,15 +20,18 @@ qr-ordering/
 ├── docs/                         blueprint, security checklist, error codes
 ├── prompts/                      the 5 build prompts + helper prompts
 ├── src/
-│   ├── customer/ owner/ admin/   screens (phases 2-3)
-│   ├── ui/                       design system (phase 2)
+│   ├── owner/                    owner app: login, menu, tables & QR print, settings, staff
+│   ├── admin/                    platform admin: restaurants, suspend, plan date
+│   ├── customer/                 customer menu (phase 3)
+│   ├── ui/                       design system (buttons, fields, modal, toast…) — see /dev/ui in dev
+│   ├── dev/                      component gallery, dev only
 │   ├── lib/                      supabase client, env guard, strings
 │   └── App.tsx                   routes: /t/:qrToken, /owner, /admin
 ├── supabase/
 │   ├── config.jsonc              local Supabase settings (anonymous sign-in on, passwords ≥10)
 │   ├── migrations/               0001 tables → 0002 RLS → 0003 helpers → 0004 customer → 0005 owner/admin → 0006 grants
-│   ├── functions/admin-create-owner/   Edge Function (only platform admin)
-│   ├── tests/                    pgTAP database tests (131 checks)
+│   ├── functions/                Edge Functions: admin-create-owner, owner-create-staff (+ _shared)
+│   ├── tests/                    pgTAP database tests (148 checks)
 │   └── seed.sql                  2 demo restaurants (local only)
 ├── scripts/
 │   ├── test-db-local.sh          DB tests on plain PostgreSQL (no Docker)
@@ -57,7 +60,12 @@ Studio (database viewer): http://localhost:54323
 npm run check               # lint + types + unit tests + build + secret scan
 npx supabase test db        # database security tests (with Supabase running)
 npm run db:test:local       # same database tests WITHOUT Docker (Linux, needs postgresql-16 + pgtap)
+npx playwright install chromium   # once
+PW_CHANNEL=chromium npm run test:e2e   # browser tests on phone (360px) + desktop sizes, with accessibility scan
 ```
+
+Browser tests use a fake Supabase API (`e2e/mock-supabase.ts`) so they need no Docker; the real
+security rules are proven by the database tests. Screenshots land in `e2e/screenshots/`.
 
 ## Demo logins (local only, password `DemoPass1234`)
 

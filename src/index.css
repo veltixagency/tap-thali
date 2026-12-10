@@ -1,7 +1,119 @@
 @import 'tailwindcss';
 
+/* -------------------------------------------------------------------------
+   Design tokens. Every colour in the app comes from here.
+   Contrast checked (axe + script, all >= 5:1): white on primary/success/danger and ink/muted on bg pass WCAG AA.
+   ------------------------------------------------------------------------- */
+:root {
+  --bg: #fff8f0;
+  --surface: #ffffff;
+  --surface-2: #fbf3ea;
+  --ink: #1f1a17;
+  --muted: #6b625b;
+  --line: #e6dcd0;
+  --primary: #b23a0b;
+  --primary-hover: #8f2f08;
+  --primary-soft: #fdecdf;
+  --on-primary: #ffffff;
+  --success: #276b32;
+  --success-soft: #e3f3e5;
+  --warning: #8a5c00;
+  --warning-soft: #fff4d6;
+  --danger: #b42323;
+  --danger-soft: #fde4e4;
+  --info: #1c64b5;
+  --info-soft: #e1eefc;
+  --focus: #1c64b5;
+  --shadow: 0 1px 2px rgb(31 26 23 / 0.06), 0 4px 16px rgb(31 26 23 / 0.06);
+  color-scheme: light;
+}
+
+/* Owner app dark mode (toggled in Settings). */
+.dark {
+  --bg: #16130f;
+  --surface: #211d18;
+  --surface-2: #2a251f;
+  --ink: #f6efe7;
+  --muted: #b9aea3;
+  --line: #3a332b;
+  --primary: #f0782f;
+  --primary-hover: #f59a5c;
+  --primary-soft: #3a2416;
+  --on-primary: #1a0f07;
+  --success: #6fcf7d;
+  --success-soft: #1d3320;
+  --warning: #f2c14e;
+  --warning-soft: #3a2f12;
+  --danger: #ff8a80;
+  --danger-soft: #3d1d1d;
+  --info: #7db7f5;
+  --info-soft: #172a40;
+  --focus: #7db7f5;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.4);
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-soft: var(--primary-soft);
+  --color-on-primary: var(--on-primary);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-focus: var(--focus);
+  --shadow-card: var(--shadow);
+  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
 html {
-  font-family: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   font-size: 16px;
   -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  @apply bg-bg text-ink font-sans antialiased;
+  min-height: 100dvh;
+}
+
+/* One visible focus style everywhere (keyboard users). */
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Print page for QR cards (Tables & QR → Print). */
+@media print {
+  @page {
+    size: A4;
+    margin: 10mm;
+  }
+  body {
+    background: #fff;
+  }
+  .no-print {
+    display: none !important;
+  }
 }
