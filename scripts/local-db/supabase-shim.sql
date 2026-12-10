@@ -101,3 +101,23 @@ alter default privileges in schema public grant all on sequences to anon, authen
 alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
 
 create extension if not exists pgtap with schema extensions;
+
+-- Minimal Supabase Realtime (broadcast from the database + private channel RLS).
+create schema if not exists realtime;
+create table if not exists realtime.messages (
+  id bigserial primary key, topic text not null, extension text not null default 'broadcast',
+  payload jsonb, event text, private boolean default true, inserted_at timestamptz default now()
+);
+alter table realtime.messages enable row level security;
+grant usage on schema realtime to anon, authenticated, service_role;
+grant select on realtime.messages to authenticated;
+create or replace function realtime.topic() returns text language sql stable as $$
+  select nullif(current_setting('realtime.topic', true), '')::text
+$$;
+create or replace function realtime.send(payload jsonb, event text, topic text, private boolean default true)
+returns void language plpgsql as $$
+begin
+  insert into realtime.messages (topic, extension, payload, event, private)
+  values (topic, 'broadcast', payload, event, private);
+end $$;
+grant execute on function realtime.topic() to anon, authenticated, service_role;

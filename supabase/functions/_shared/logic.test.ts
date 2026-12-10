@@ -94,7 +94,8 @@ describe('owner-create-staff input', () => {
   });
   it('refuses a restaurant id sent by the browser (restaurant comes from the login)', () => {
     expect(
-      CreateStaffInput.safeParse({ displayName: 'Raju', email: 'r@s.in', restaurantId: 'x' }).success,
+      CreateStaffInput.safeParse({ displayName: 'Raju', email: 'r@s.in', restaurantId: 'x' })
+        .success,
     ).toBe(false);
   });
 });

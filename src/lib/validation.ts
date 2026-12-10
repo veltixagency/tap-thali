@@ -78,6 +78,18 @@ export const settingsSchema = z.object({
   tax_percent: z.coerce.number({ error: t.taxInvalid }).min(0, t.taxInvalid).max(28, t.taxInvalid),
   strict_mode: z.boolean(),
   geo_radius_m: z.coerce.number().int().min(20).max(5000),
+  guest_wifi_name: z
+    .string()
+    .trim()
+    .max(40)
+    .optional()
+    .transform((v) => (v ? v : null)),
+  guest_wifi_password: z
+    .string()
+    .trim()
+    .max(63)
+    .optional()
+    .transform((v) => (v ? v : null)),
 });
 
 export const tableCountSchema = z.coerce.number().int().min(1).max(200);

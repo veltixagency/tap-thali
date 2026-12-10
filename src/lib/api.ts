@@ -1,4 +1,5 @@
 import { FunctionsHttpError } from '@supabase/supabase-js';
+import { isNetworkError, readJson, writeJson } from './net';
 import { getSupabase } from './supabase';
 import { slugify } from './validation';
 import type {
@@ -48,6 +49,8 @@ export type RestaurantPatch = Partial<
     | 'geo_lat'
     | 'geo_lng'
     | 'geo_radius_m'
+    | 'guest_wifi_name'
+    | 'guest_wifi_password'
   >
 >;
 
@@ -85,12 +88,22 @@ export async function fetchMenu(restaurantId: string): Promise<MenuData> {
       .is('deleted_at', null)
       .order('sort_order'),
   ]);
-  return {
-    categories: must(categories) as Category[],
-    items: must(items) as MenuItem[],
-    groups: must(groups) as ModifierGroup[],
-    options: must(options) as ModifierOption[],
-  };
+  const key = `to.ownerMenu.${restaurantId}`;
+  try {
+    const menu: MenuData = {
+      categories: must(categories) as Category[],
+      items: must(items) as MenuItem[],
+      groups: must(groups) as ModifierGroup[],
+      options: must(options) as ModifierOption[],
+    };
+    writeJson(key, menu);
+    return menu;
+  } catch (e) {
+    // offline: show the last saved menu (editing is locked until the internet is back)
+    const cached = readJson<MenuData>(key);
+    if (cached && isNetworkError(e)) return cached;
+    throw e;
+  }
 }
 
 export async function createCategory(

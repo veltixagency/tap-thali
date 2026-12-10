@@ -7,6 +7,7 @@ export interface PublicEnv {
   VITE_SUPABASE_URL: string;
   VITE_SUPABASE_ANON_KEY: string;
   VITE_TURNSTILE_SITE_KEY: string;
+  VITE_VAPID_PUBLIC_KEY: string;
 }
 
 function isHttpUrl(v: unknown): v is string {
@@ -40,10 +41,12 @@ export function parsePublicEnv(raw: Record<string, unknown>): PublicEnv {
   assertNotServiceRoleKey(key);
   const turnstile =
     typeof raw.VITE_TURNSTILE_SITE_KEY === 'string' ? raw.VITE_TURNSTILE_SITE_KEY : '';
+  const vapid = typeof raw.VITE_VAPID_PUBLIC_KEY === 'string' ? raw.VITE_VAPID_PUBLIC_KEY : '';
   return {
     VITE_SUPABASE_URL: url,
     VITE_SUPABASE_ANON_KEY: key,
     VITE_TURNSTILE_SITE_KEY: turnstile,
+    VITE_VAPID_PUBLIC_KEY: vapid,
   };
 }
 

@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { createBrowserRouter, Navigate, RouterProvider, useParams } from 'react-router-dom';
+import { createBrowserRouter, Navigate, RouterProvider } from 'react-router-dom';
 import type { ComponentType, ReactNode } from 'react';
 import { AuthProvider } from './lib/auth';
 import { t } from './lib/strings';
@@ -18,6 +18,7 @@ function lazyNamed<M extends Record<string, unknown>, K extends keyof M>(
   }));
 }
 const owner = () => import('./owner/routes');
+const CustomerPage = lazyNamed(() => import('./customer/CustomerPage'), 'CustomerPage');
 const AdminPage = lazyNamed(() => import('./admin/AdminPage'), 'AdminPage');
 const LoginPage = lazyNamed(owner, 'LoginPage');
 const PasswordRoute = lazyNamed(owner, 'PasswordRoute');
@@ -46,16 +47,6 @@ function Load({ children }: { children: ReactNode }) {
 // Dev-only component gallery; the import is removed from production builds.
 const UiShowcase = import.meta.env.DEV ? lazy(() => import('./dev/UiShowcase')) : null;
 
-function CustomerTable() {
-  const { qrToken } = useParams();
-  // Step 3 builds the customer menu. The token is never trusted; it is only passed to customer_get_table.
-  return (
-    <main className="mx-auto max-w-md p-6">
-      <EmptyState title={t.appName} body={qrToken ? t.customerComingSoon : t.notFoundBody} />
-    </main>
-  );
-}
-
 function NotFound() {
   return (
     <main className="mx-auto max-w-md p-6">
@@ -66,7 +57,14 @@ function NotFound() {
 
 const router = createBrowserRouter([
   { path: '/', element: <Navigate to="/login" replace /> },
-  { path: '/t/:qrToken', element: <CustomerTable /> },
+  {
+    path: '/t/:qrToken',
+    element: (
+      <Load>
+        <CustomerPage />
+      </Load>
+    ),
+  },
   {
     path: '/login',
     element: (

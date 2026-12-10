@@ -43,7 +43,9 @@ Deno.serve(async (req: Request) => {
   const admin = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false } });
 
   // Which restaurant does this OWNER own? (null for staff, customers, strangers)
-  const { data: restaurantId } = await admin.rpc('owner_restaurant_of', { p_user_id: userData.user.id });
+  const { data: restaurantId } = await admin.rpc('owner_restaurant_of', {
+    p_user_id: userData.user.id,
+  });
   if (!restaurantId) return fail(403, 'NOT_ALLOWED');
 
   let body: unknown;

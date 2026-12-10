@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 import type { Session } from '@supabase/supabase-js';
+import { isNetworkError, readJson, writeJson } from './net';
 import { getSupabase } from './supabase';
 import type { StaffRow } from './types';
 
@@ -73,13 +74,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       setSession(s);
       const uid = s.user.id;
+      const cacheKey = `to.profile.${uid}`;
       const [staffRes, adminRes] = await Promise.all([
         supabase.from('staff').select('*').eq('user_id', uid).maybeSingle(),
         supabase.from('platform_admins').select('user_id').eq('user_id', uid).maybeSingle(),
       ]);
+      let staffRow = (staffRes.data as StaffRow | null) ?? null;
+      let admin = Boolean(adminRes.data);
+      if (staffRes.error || adminRes.error) {
+        // No internet: open with the profile saved last time (the database still checks every action).
+        const cached = readJson<{ staff: StaffRow | null; admin: boolean }>(cacheKey);
+        if (cached && isNetworkError(staffRes.error ?? adminRes.error)) {
+          staffRow = cached.staff;
+          admin = cached.admin;
+        }
+      } else {
+        writeJson(cacheKey, { staff: staffRow, admin });
+      }
       loadedFor.current = uid;
-      setStaff((staffRes.data as StaffRow | null) ?? null);
-      setIsAdmin(Boolean(adminRes.data));
+      setStaff(staffRow);
+      setIsAdmin(admin);
       setStatus('ready');
     },
     [supabase],

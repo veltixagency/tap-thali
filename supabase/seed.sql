@@ -91,3 +91,7 @@ insert into public.menu_items (id, restaurant_id, category_id, name, price, cost
   ('30000000-0000-4000-a000-000000000011', '10000000-0000-4000-a000-000000000002', '20000000-0000-4000-a000-000000000011', 'Masala Chai', 30, 8, true, 1),
   ('30000000-0000-4000-a000-000000000012', '10000000-0000-4000-a000-000000000002', '20000000-0000-4000-a000-000000000011', 'Bun Maska', 40, 12, true, 2),
   ('30000000-0000-4000-a000-000000000013', '10000000-0000-4000-a000-000000000002', '20000000-0000-4000-a000-000000000011', 'Samosa', 20, 6, true, 3);
+
+-- Step 3: guest Wi-Fi shown to customers with no mobile data (demo values).
+update public.restaurants set guest_wifi_name = 'SpiceGarden-Guest', guest_wifi_password = 'naan2026'
+ where id = '10000000-0000-4000-a000-000000000001';

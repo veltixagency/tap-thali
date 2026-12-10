@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { ADMIN, login, loginOwner, OWNER, setup } from './helpers';
+import { mockSupabase, seedDb } from './mock-supabase';
 
 /**
  * Every owner/admin screen: zero serious or critical accessibility problems,
@@ -71,4 +72,63 @@ test('logged-in owner layout on a fresh session', async ({ page }) => {
   await setup(page, { ready: true });
   await loginOwner(page);
   await expect(page.getByRole('navigation', { name: 'Owner menu' })).toBeVisible();
+});
+
+test('customer and live-order screens are accessible (360 px phone)', async ({
+  page,
+  browser,
+}, info) => {
+  const p = info.project.name;
+  const db = seedDb();
+  db.staff.forEach((s) => (s.must_change_password = false));
+  await mockSupabase(page, db);
+  await loginOwner(page);
+
+  const ctx = await browser.newContext({
+    viewport: { width: 360, height: 780 },
+    isMobile: true,
+    hasTouch: true,
+    baseURL: 'http://localhost:4173',
+  });
+  const phone = await ctx.newPage();
+  await mockSupabase(phone, db);
+
+  await phone.goto('/t/demo-spice-garden-table-01');
+  await expect(phone.getByRole('heading', { name: 'Spice Garden' })).toBeVisible();
+  await check(phone, '13-customer-menu', p);
+  await phone.getByRole('button', { name: 'Add Masala Dosa' }).click();
+  await phone.getByRole('radio', { name: 'Hot' }).check();
+  await check(phone, '14-customer-item-sheet', p);
+  await phone.getByRole('button', { name: /^Add · ₹150/ }).click();
+  await phone.getByRole('button', { name: 'Add Butter Naan' }).click();
+  await check(phone, '15-customer-cart-bar', p);
+  await phone.getByRole('button', { name: /2 items/ }).click();
+  await phone.getByLabel('Note for the kitchen (optional)').fill('Less spicy please');
+  await check(phone, '16-customer-cart', p);
+  await phone.getByRole('button', { name: /Place order/ }).click();
+  await expect(phone.getByTestId('order-status')).toHaveText(
+    'Waiting for the restaurant to confirm',
+  );
+  await check(phone, '17-customer-waiting', p);
+
+  await expect(page.getByRole('dialog', { name: 'New order · Table 1' })).toBeVisible({
+    timeout: 4000,
+  });
+  await check(page, '18-owner-popup', p);
+  await page.getByRole('button', { name: 'Accept' }).click();
+  await expect(phone.getByTestId('order-status')).toHaveText('Order accepted, coming soon', {
+    timeout: 4000,
+  });
+  await check(phone, '19-customer-accepted', p);
+  await check(page, '20-owner-live-board', p);
+
+  await phone.goto('/t/not-a-real-token-000000000');
+  await expect(phone.getByText('This QR is not valid')).toBeVisible();
+  await check(phone, '21-customer-qr-invalid', p);
+
+  db.restaurants[1].strict_mode = true;
+  await phone.goto('/t/demo-chai-point-table-01');
+  await expect(phone.getByText('Please ask staff to open your table.')).toBeVisible();
+  await check(phone, '22-customer-table-closed', p);
+  await ctx.close();
 });

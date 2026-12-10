@@ -1,10 +1,12 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { Navigate, Outlet, useNavigate } from 'react-router-dom';
+import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { fetchRestaurant } from '../lib/api';
+import { isNetworkError, readJson, useOnline, writeJson } from '../lib/net';
 import { useAuth } from '../lib/auth';
 import { t } from '../lib/strings';
 import type { Restaurant, StaffRow } from '../lib/types';
 import { useAsync } from '../lib/useAsync';
+import { useOwnerSync } from './useSync';
 import {
   ErrorState,
   IconChart,
@@ -28,6 +30,8 @@ interface OwnerCtx {
   isOwner: boolean;
   dark: boolean;
   setDark: (v: boolean) => void;
+  /** heartbeat + send offline actions now */
+  syncNow: () => Promise<void>;
 }
 
 const Ctx = createContext<OwnerCtx | null>(null);
@@ -61,19 +65,48 @@ function FullScreen({ children }: { children: ReactNode }) {
 
 /** Guards every /owner page: must be signed in, linked to a restaurant, and past the forced password change. */
 export function OwnerLayout() {
-  const { status, staff, isAdmin, signOut } = useAuth();
+  const { status, staff, isAdmin } = useAuth();
+  if (status === 'ready' && staff && !staff.must_change_password) return <OwnerShell />;
+  if (status === 'loading')
+    return (
+      <FullScreen>
+        <Spinner />
+      </FullScreen>
+    );
+  if (status === 'signedOut') return <Navigate to="/login" replace />;
+  if (!staff) return isAdmin ? <Navigate to="/admin" replace /> : <Navigate to="/login" replace />;
+  return <Navigate to="/password" replace />;
+}
+
+/** Last restaurant row, so the owner app opens with no internet. */
+async function loadRestaurant(id: string) {
+  const key = `to.restaurant.${id}`;
+  try {
+    const r = await fetchRestaurant(id);
+    writeJson(key, r);
+    return r;
+  } catch (e) {
+    const cached = readJson<Restaurant>(key);
+    if (cached && isNetworkError(e)) return cached;
+    throw e;
+  }
+}
+
+function OwnerShell() {
+  const { staff: staffOrNull, session, signOut } = useAuth();
+  const staff = staffOrNull!;
   const navigate = useNavigate();
+  const location = useLocation();
+  const online = useOnline();
+  const syncNow = useOwnerSync(session?.user.id ?? '');
   const [dark, setDarkState] = useState(readDark);
-  const restaurantId = staff?.restaurant_id ?? null;
+  const restaurantId = staff.restaurant_id;
   const {
     data: restaurant,
     setData,
     error,
     reload,
-  } = useAsync(
-    () => (restaurantId ? fetchRestaurant(restaurantId) : Promise.resolve(null)),
-    [restaurantId],
-  );
+  } = useAsync(() => loadRestaurant(restaurantId), [restaurantId]);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark);
@@ -89,15 +122,6 @@ export function OwnerLayout() {
     }
   };
 
-  if (status === 'loading')
-    return (
-      <FullScreen>
-        <Spinner />
-      </FullScreen>
-    );
-  if (status === 'signedOut') return <Navigate to="/login" replace />;
-  if (!staff) return isAdmin ? <Navigate to="/admin" replace /> : <Navigate to="/login" replace />;
-  if (staff.must_change_password) return <Navigate to="/password" replace />;
   if (error)
     return (
       <FullScreen>
@@ -112,9 +136,13 @@ export function OwnerLayout() {
     );
 
   const isOwner = staff.role === 'owner';
+  // Menu, tables and settings change prices and QR codes: only with internet (no half-saved data).
+  const editsLocked = !online && location.pathname !== '/owner';
 
   return (
-    <Ctx.Provider value={{ restaurant, setRestaurant: setData, staff, isOwner, dark, setDark }}>
+    <Ctx.Provider
+      value={{ restaurant, setRestaurant: setData, staff, isOwner, dark, setDark, syncNow }}
+    >
       <OfflineBanner />
       <div className="flex min-h-dvh flex-col">
         <header className="no-print sticky top-0 z-30 flex items-center justify-between gap-3 bg-surface/95 px-4 py-3 backdrop-blur md:border-b md:border-line">
@@ -164,7 +192,17 @@ export function OwnerLayout() {
             }
           />
           <main className="mx-auto w-full max-w-5xl flex-1 px-4 pb-28 pt-5 md:pb-10">
-            <Outlet />
+            {editsLocked && (
+              <p
+                role="status"
+                className="mb-4 rounded-2xl bg-warning-soft p-3 text-base font-bold text-warning"
+              >
+                {t.offlineEditsDisabled}
+              </p>
+            )}
+            <fieldset disabled={editsLocked} className="m-0 min-w-0 border-0 p-0">
+              <Outlet />
+            </fieldset>
           </main>
         </div>
       </div>

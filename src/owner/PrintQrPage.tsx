@@ -79,6 +79,14 @@ export function PrintQrPage() {
                   <p className="w-full truncate text-sm text-neutral-700">{table.label}</p>
                 )}
                 <p className="text-sm font-semibold text-neutral-700">{t.scanToOrder}</p>
+                {restaurant.guest_wifi_name && (
+                  <p className="w-full truncate text-xs text-neutral-700">
+                    {t.wifiName}: {restaurant.guest_wifi_name}
+                    {restaurant.guest_wifi_password
+                      ? ` · ${t.wifiPassword}: ${restaurant.guest_wifi_password}`
+                      : ''}
+                  </p>
+                )}
               </div>
             ))}
           </section>

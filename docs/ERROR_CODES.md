@@ -34,3 +34,5 @@ Database functions never send SQL errors to the phone. They raise one of these s
 | TABLE_HAS_NEW_SESSION | Undo after a new customer sat down | A new bill already started on this table |
 | TABLE_HAS_OPEN_SESSION | Close/remove table with open bill | This table has an open bill |
 | DELETE_NOT_ALLOWED | Anyone tries to delete history | History can't be deleted |
+| ORDER_EXPIRED | Offline Accept reached the server after the order expired (app-side code) | This order expired before it could be accepted |
+| BOT_CHECK_FAILED | Turnstile check failed on the customer phone | Security check failed. Please reload the page |

@@ -21,6 +21,8 @@ const MESSAGES: Record<string, string> = {
   NOTHING_TO_BILL: 'Nothing to bill yet.',
   ORDER_NOT_CANCELLABLE: "This order can't be cancelled now.",
   ORDER_ALREADY_DECIDED: 'Already done.',
+  ORDER_EXPIRED: 'This order expired before it could be accepted.',
+  BOT_CHECK_FAILED: 'Security check failed. Please reload the page.',
   SESSION_CLOSED: 'This bill is closed.',
   REASON_REQUIRED: 'Please write a reason.',
   DISCOUNT_TOO_LARGE: 'Discount is more than the bill.',

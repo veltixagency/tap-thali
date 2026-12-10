@@ -48,6 +48,7 @@ jobs:
           deno-version: v2.x
       - run: deno check --config supabase/functions/admin-create-owner/deno.json supabase/functions/admin-create-owner/index.ts
       - run: deno check --config supabase/functions/owner-create-staff/deno.json supabase/functions/owner-create-staff/index.ts
+      - run: deno check --config supabase/functions/push-new-order/deno.json supabase/functions/push-new-order/index.ts
 
   ui:
     name: Browser tests (Playwright + axe, fake Supabase API)

@@ -15,6 +15,8 @@ export interface Restaurant {
   geo_radius_m: number;
   is_active: boolean;
   plan_expires_at: string | null;
+  guest_wifi_name: string | null;
+  guest_wifi_password: string | null;
   created_at: string;
 }
 

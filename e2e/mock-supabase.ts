@@ -6,7 +6,7 @@
  * so screens can be tested without Docker. The REAL security rules (RLS, functions)
  * are proven by the pgTAP tests in supabase/tests against real PostgreSQL.
  */
-import type { Page, Route } from '@playwright/test';
+import type { Page, Route, WebSocketRoute } from '@playwright/test';
 
 export const MOCK_URL = 'http://supabase.test';
 
@@ -16,6 +16,13 @@ interface User {
   id: string;
   email: string;
   password: string;
+  anonymous?: boolean;
+}
+
+interface Sock {
+  ws: WebSocketRoute;
+  topic: string; // e.g. "realtime:session:<id>"
+  joinRef: string | null;
 }
 
 const R1 = '10000000-0000-4000-a000-000000000001';
@@ -63,6 +70,10 @@ export function seedDb() {
     geo_radius_m: 150,
     is_active: true,
     plan_expires_at: null,
+    owner_seen_at: null as string | null,
+    guest_wifi_name: id === R1 ? 'SpiceGarden-Guest' : null,
+    guest_wifi_password: id === R1 ? 'naan2026' : null,
+    last_bill_no: 0,
     created_at: now(),
   });
   const tables: Row[] = [];
@@ -110,6 +121,73 @@ export function seedDb() {
     sort_order: sort,
     deleted_at: null,
   });
+  const dosa = item(R1, 'c2', 'Masala Dosa', 150, 2);
+  dosa.description = 'Choose your spice level';
+  const naan = item(R1, 'c2', 'Butter Naan', 40, 3);
+  const groups: Row[] = [
+    {
+      id: 'g-spice',
+      restaurant_id: R1,
+      item_id: dosa.id,
+      name: 'Spice level',
+      min_select: 1,
+      max_select: 1,
+      sort_order: 0,
+      deleted_at: null,
+    },
+    {
+      id: 'g-extra',
+      restaurant_id: R1,
+      item_id: dosa.id,
+      name: 'Extra',
+      min_select: 0,
+      max_select: 2,
+      sort_order: 1,
+      deleted_at: null,
+    },
+  ];
+  const options: Row[] = [
+    {
+      id: 'o-mild',
+      restaurant_id: R1,
+      group_id: 'g-spice',
+      name: 'Mild',
+      price: 0,
+      is_available: true,
+      sort_order: 0,
+      deleted_at: null,
+    },
+    {
+      id: 'o-hot',
+      restaurant_id: R1,
+      group_id: 'g-spice',
+      name: 'Hot',
+      price: 0,
+      is_available: true,
+      sort_order: 1,
+      deleted_at: null,
+    },
+    {
+      id: 'o-butter',
+      restaurant_id: R1,
+      group_id: 'g-extra',
+      name: 'Extra butter',
+      price: 20,
+      is_available: true,
+      sort_order: 0,
+      deleted_at: null,
+    },
+    {
+      id: 'o-chutney',
+      restaurant_id: R1,
+      group_id: 'g-extra',
+      name: 'Extra chutney',
+      price: 10,
+      is_available: true,
+      sort_order: 1,
+      deleted_at: null,
+    },
+  ];
   return {
     users,
     restaurants: [
@@ -153,10 +231,23 @@ export function seedDb() {
       item(R1, 'c1', 'Chicken 65', 260, 1, false),
       item(R1, 'c2', 'Dal Makhani', 220, 0),
       item(R2, 'c3', 'Masala Chai', 30, 0),
+      dosa,
+      naan,
     ],
-    modifier_groups: [] as Row[],
-    modifier_options: [] as Row[],
+    modifier_groups: groups,
+    modifier_options: options,
     uploads: [] as string[],
+    // live data (step 3)
+    table_sessions: [] as Row[],
+    orders: [] as Row[],
+    order_items: [] as Row[],
+    session_devices: [] as Row[],
+    blocked_devices: [] as Row[],
+    processed_actions: {} as Record<string, { actor: string; result: unknown }>,
+    sockets: [] as Sock[],
+    /** pages that are "offline" for the fake server (requests fail like a dropped connection) */
+    offlinePages: new Set<Page>(),
+    rpcLog: [] as { fn: string; args: Row; user: string | null }[],
   };
 }
 
@@ -183,7 +274,7 @@ function userJson(u: User) {
     aud: 'authenticated',
     role: 'authenticated',
     email: u.email,
-    is_anonymous: false,
+    is_anonymous: Boolean(u.anonymous),
     app_metadata: { provider: 'email' },
     user_metadata: {},
     created_at: now(),
@@ -290,7 +381,596 @@ export async function mockSupabase(page: Page, db: MockDb = seedDb()): Promise<M
     return json(route, 200, rows);
   }
 
+  // ======================= live ordering (step 3) =======================
+  // Mirrors the database rules closely enough for UI tests. The real rules are
+  // proven against PostgreSQL by supabase/tests/*.sql.
+  const fail = (code: string): never => {
+    throw new Error(code);
+  };
+  const T = (iso: unknown) => new Date(iso as string).getTime();
+  const restaurantById = (id: unknown) => db.restaurants.find((r) => r.id === id)!;
+  const ownerOffline = (r: Row) =>
+    r.owner_seen_at !== null && T(r.owner_seen_at) < Date.now() - 60_000;
+  const isLive = (r: Row) =>
+    r.is_active && (!r.plan_expires_at || T(r.plan_expires_at) > Date.now());
+  const openSessionOf = (tableId: unknown) =>
+    db.table_sessions.find(
+      (x) => x.table_id === tableId && ['open', 'bill_requested'].includes(x.status as string),
+    );
+
+  function broadcast(rid: unknown, sessionId: unknown) {
+    for (const s of db.sockets) {
+      if (
+        s.topic === `realtime:restaurant:${rid}` ||
+        (sessionId && s.topic === `realtime:session:${sessionId}`)
+      ) {
+        try {
+          s.ws.send(
+            JSON.stringify([
+              s.joinRef,
+              null,
+              s.topic,
+              'broadcast',
+              { type: 'broadcast', event: 'changed', payload: {} },
+            ]),
+          );
+        } catch {
+          /* socket closed */
+        }
+      }
+    }
+  }
+
+  function cancelIfEmpty(sessionId: unknown) {
+    const ses = db.table_sessions.find((x) => x.id === sessionId);
+    if (
+      ses &&
+      ses.status === 'open' &&
+      !db.orders.some(
+        (o) => o.session_id === sessionId && ['pending', 'accepted'].includes(o.status as string),
+      )
+    ) {
+      ses.status = 'cancelled';
+      ses.closed_at = now();
+    }
+  }
+
+  function expire(rid: unknown) {
+    const r = restaurantById(rid);
+    for (const o of db.orders.filter((x) => x.restaurant_id === rid && x.status === 'pending')) {
+      if (ownerOffline(r)) {
+        if (T(o.expires_at) < Date.now() + 9 * 60_000)
+          o.expires_at = new Date(Date.now() + 600_000).toISOString();
+      } else if (T(o.expires_at) <= Date.now()) {
+        o.status = 'expired';
+        cancelIfEmpty(o.session_id);
+        broadcast(rid, o.session_id);
+      }
+    }
+  }
+
+  function recalc(sessionId: unknown) {
+    const ses = db.table_sessions.find((x) => x.id === sessionId)!;
+    const r = restaurantById(ses.restaurant_id);
+    const accepted = new Set(
+      db.orders
+        .filter((o) => o.session_id === sessionId && o.status === 'accepted')
+        .map((o) => o.id),
+    );
+    const sub = db.order_items
+      .filter((i) => accepted.has(i.order_id) && i.status === 'active')
+      .reduce((s, i) => s + (i.line_total as number), 0);
+    const tax = Math.round(sub * (r.tax_percent as number)) / 100;
+    const raw = sub + tax;
+    const grand = Math.round(raw);
+    Object.assign(ses, {
+      subtotal: sub,
+      discount_total: 0,
+      tax_total: tax,
+      round_off: Math.round((grand - raw) * 100) / 100,
+      grand_total: grand,
+    });
+  }
+
+  function touchOwner(rid: unknown) {
+    const r = restaurantById(rid);
+    if (ownerOffline(r)) {
+      for (const o of db.orders.filter((x) => x.restaurant_id === rid && x.status === 'pending')) {
+        o.expires_at = new Date(Math.max(T(o.expires_at), Date.now() + 600_000)).toISOString();
+      }
+    }
+    r.owner_seen_at = now();
+  }
+
+  function menuOf(rid: unknown) {
+    return db.categories
+      .filter((c) => c.restaurant_id === rid && c.is_active && !c.deleted_at)
+      .sort((a, b) => (a.sort_order as number) - (b.sort_order as number))
+      .map((c) => ({
+        id: c.id,
+        name: c.name,
+        items: db.menu_items
+          .filter((i) => i.category_id === c.id && !i.deleted_at)
+          .sort((a, b) => (a.sort_order as number) - (b.sort_order as number))
+          .map((i) => ({
+            id: i.id,
+            name: i.name,
+            description: i.description,
+            price: i.price,
+            image_url: i.image_url,
+            is_veg: i.is_veg,
+            is_available: i.is_available,
+            groups: db.modifier_groups
+              .filter((g) => g.item_id === i.id && !g.deleted_at)
+              .map((g) => ({
+                id: g.id,
+                name: g.name,
+                min_select: g.min_select,
+                max_select: g.max_select,
+                options: db.modifier_options
+                  .filter((o) => o.group_id === g.id && !o.deleted_at)
+                  .map((o) => ({
+                    id: o.id,
+                    name: o.name,
+                    price: o.price,
+                    is_available: o.is_available,
+                  })),
+              })),
+          })),
+      }));
+  }
+
+  function billJson(sessionId: unknown, viewer: string | null, forStaff: boolean) {
+    const ses = db.table_sessions.find((x) => x.id === sessionId)!;
+    const tbl = db.tables.find((x) => x.id === ses.table_id)!;
+    return {
+      ...ses,
+      table_number: tbl.number,
+      rounds: db.orders
+        .filter((o) => o.session_id === sessionId)
+        .sort((a, b) => (a.round_no as number) - (b.round_no as number))
+        .map((o) => ({
+          id: o.id,
+          round_no: o.round_no,
+          status: o.status,
+          is_mine: o.device_user_id === viewer,
+          customer_name: forStaff || o.device_user_id === viewer ? o.customer_name : null,
+          note: forStaff || o.device_user_id === viewer ? o.note : null,
+          reject_reason: o.reject_reason,
+          placed_at: o.placed_at,
+          expires_at: o.expires_at,
+          items: db.order_items
+            .filter((i) => i.order_id === o.id)
+            .map((i) => ({
+              id: i.id,
+              name: i.name_snapshot,
+              qty: i.qty,
+              unit_price: i.unit_price_snapshot,
+              modifiers: i.modifiers_snapshot,
+              line_total: i.line_total,
+              status: i.status,
+            })),
+        })),
+      discounts: [],
+    };
+  }
+
+  const staffOf = (u: User | null) => (u ? db.staff.find((s) => s.user_id === u.id) : undefined);
+
+  /** p_client_action_id: same id = same result, applied once (like processed_actions). */
+  function once(u: User | null, args: Row, fn: () => unknown) {
+    const id = args.p_client_action_id as string | undefined;
+    if (id && db.processed_actions[id]) {
+      if (db.processed_actions[id].actor !== u?.id) fail('INPUT_INVALID');
+      return { ...(db.processed_actions[id].result as Row), replayed: true };
+    }
+    const result = fn();
+    if (id) db.processed_actions[id] = { actor: u!.id, result };
+    return result;
+  }
+
+  const liveRpcs: Record<string, (u: User | null, args: Row) => unknown> = {
+    customer_get_table: (u, a) => {
+      const tbl = db.tables.find((x) => x.qr_token === a.p_qr_token && x.is_active);
+      if (!tbl) fail('QR_INVALID');
+      const r = restaurantById(tbl!.restaurant_id);
+      const ses = openSessionOf(tbl!.id);
+      return {
+        restaurant: {
+          name: r.name,
+          slug: r.slug,
+          logo_url: r.logo_url,
+          brand_color: r.brand_color,
+          tax_percent: r.tax_percent,
+        },
+        table: { number: tbl!.number, label: tbl!.label },
+        ordering_status: !isLive(r)
+          ? 'paused'
+          : r.strict_mode && !tbl!.is_open
+            ? 'table_closed'
+            : 'open',
+        has_active_session: Boolean(ses),
+        my_device_in_session: Boolean(
+          u &&
+          ses &&
+          db.session_devices.some((d) => d.session_id === ses.id && d.device_user_id === u.id),
+        ),
+        owner_online: !ownerOffline(r),
+        guest_wifi: r.guest_wifi_name
+          ? { name: r.guest_wifi_name, password: r.guest_wifi_password }
+          : null,
+        menu: menuOf(r.id),
+      };
+    },
+    customer_place_order: (u, a) => {
+      if (!u) fail('AUTH_REQUIRED');
+      const key = a.p_idempotency_key as string;
+      if (!key || key.length < 8 || key.length > 100) fail('INPUT_INVALID');
+      const dup = db.orders.find((o) => o.idempotency_key === key);
+      if (dup) {
+        if (dup.device_user_id !== u!.id) fail('INPUT_INVALID');
+        return {
+          order_id: dup.id,
+          session_id: dup.session_id,
+          round_no: dup.round_no,
+          status: dup.status,
+          duplicate: true,
+        };
+      }
+      const name = ((a.p_customer_name as string | null) ?? '').trim() || null;
+      const note = ((a.p_note as string | null) ?? '').trim() || null;
+      if ((name?.length ?? 0) > 40 || (note?.length ?? 0) > 200) fail('INPUT_TOO_LONG');
+      const tbl = db.tables.find((x) => x.qr_token === a.p_qr_token && x.is_active);
+      if (!tbl) fail('QR_INVALID');
+      const r = restaurantById(tbl!.restaurant_id);
+      if (!isLive(r)) fail('RESTAURANT_PAUSED');
+      if (r.strict_mode && !tbl!.is_open) fail('TABLE_CLOSED');
+      if (db.blocked_devices.some((b) => b.restaurant_id === r.id && b.device_user_id === u!.id))
+        fail('DEVICE_BLOCKED');
+      expire(r.id);
+      if (db.orders.some((o) => o.device_user_id === u!.id && o.status === 'pending'))
+        fail('PENDING_ORDER_EXISTS');
+      if (
+        db.orders.filter((o) => o.device_user_id === u!.id && T(o.placed_at) > Date.now() - 600_000)
+          .length >= 5
+      )
+        fail('TOO_MANY_ORDERS');
+      const lines = a.p_items as Row[];
+      if (!Array.isArray(lines) || lines.length < 1 || lines.length > 30) fail('ITEMS_INVALID');
+      const built = lines.map((l) => {
+        const qty = l.qty as number;
+        if (!Number.isInteger(qty) || qty < 1 || qty > 20) fail('ITEMS_INVALID');
+        const item = db.menu_items.find(
+          (i) => i.id === l.item_id && i.restaurant_id === r.id && !i.deleted_at && i.is_available,
+        );
+        if (!item) fail('ITEM_UNAVAILABLE');
+        const opts = ((l.options as Row[]) ?? []).map((o) => {
+          const op = db.modifier_options.find(
+            (x) => x.id === o.option_id && !x.deleted_at && x.is_available,
+          );
+          const g =
+            op && db.modifier_groups.find((x) => x.id === op.group_id && x.item_id === item!.id);
+          if (!op || !g) fail('OPTION_INVALID');
+          return { op: op!, g: g! };
+        });
+        for (const g of db.modifier_groups.filter((x) => x.item_id === item!.id && !x.deleted_at)) {
+          const n = opts.filter((o) => o.g.id === g.id).length;
+          if (n < (g.min_select as number) || n > (g.max_select as number)) fail('OPTION_INVALID');
+        }
+        const unit = (item!.price as number) + opts.reduce((s, o) => s + (o.op.price as number), 0);
+        return {
+          item: item!,
+          qty,
+          unit,
+          mods: opts.map((o) => ({ name: o.op.name, price: o.op.price, qty: 1, group: o.g.name })),
+        };
+      });
+      let ses = openSessionOf(tbl!.id);
+      if (!ses) {
+        r.last_bill_no = (r.last_bill_no as number) + 1;
+        ses = {
+          id: uuid(),
+          restaurant_id: r.id,
+          table_id: tbl!.id,
+          status: 'open',
+          bill_no: r.last_bill_no,
+          subtotal: 0,
+          discount_total: 0,
+          tax_total: 0,
+          round_off: 0,
+          grand_total: 0,
+          opened_at: now(),
+        };
+        db.table_sessions.push(ses);
+      }
+      if (!db.session_devices.some((d) => d.session_id === ses!.id && d.device_user_id === u!.id))
+        db.session_devices.push({ session_id: ses.id, device_user_id: u!.id });
+      const round = db.orders.filter((o) => o.session_id === ses!.id).length + 1;
+      const order: Row = {
+        id: uuid(),
+        restaurant_id: r.id,
+        session_id: ses.id,
+        round_no: round,
+        status: 'pending',
+        device_user_id: u!.id,
+        idempotency_key: key,
+        customer_name: name,
+        note,
+        geo_status: 'unknown',
+        geo_distance_m: null,
+        placed_at: now(),
+        expires_at: new Date(Date.now() + 600_000).toISOString(),
+        reject_reason: null,
+      };
+      db.orders.push(order);
+      for (const b of built)
+        db.order_items.push({
+          id: uuid(),
+          order_id: order.id,
+          name_snapshot: b.item.name,
+          unit_price_snapshot: b.item.price,
+          qty: b.qty,
+          modifiers_snapshot: b.mods,
+          line_total: b.unit * b.qty,
+          status: 'active',
+        });
+      broadcast(r.id, ses.id);
+      return {
+        order_id: order.id,
+        session_id: ses.id,
+        round_no: round,
+        status: 'pending',
+        duplicate: false,
+      };
+    },
+    customer_get_my_session: (u, a) => {
+      if (!u) fail('AUTH_REQUIRED');
+      const tbl = db.tables.find((x) => x.qr_token === a.p_qr_token);
+      if (!tbl) fail('QR_INVALID');
+      const r = restaurantById(tbl!.restaurant_id);
+      expire(r.id);
+      const mine = db.table_sessions
+        .filter(
+          (x) =>
+            x.table_id === tbl!.id &&
+            db.session_devices.some((d) => d.session_id === x.id && d.device_user_id === u!.id),
+        )
+        .filter(
+          (x) =>
+            ['open', 'bill_requested'].includes(x.status as string) ||
+            (x.closed_at && T(x.closed_at) > Date.now() - 7_200_000),
+        )
+        .sort(
+          (x, y) =>
+            Number(['open', 'bill_requested'].includes(y.status as string)) -
+            Number(['open', 'bill_requested'].includes(x.status as string)),
+        );
+      return {
+        session: mine[0] ? billJson(mine[0].id, u!.id, false) : null,
+        table_has_active_session: Boolean(openSessionOf(tbl!.id)),
+        owner_online: !ownerOffline(r),
+        server_time: now(),
+      };
+    },
+    customer_cancel_pending_order: (u, a) => {
+      const o = db.orders.find(
+        (x) => x.id === a.p_order_id && x.device_user_id === u?.id && x.status === 'pending',
+      );
+      if (!o) fail('ORDER_NOT_CANCELLABLE');
+      o!.status = 'cancelled';
+      cancelIfEmpty(o!.session_id);
+      broadcast(o!.restaurant_id, o!.session_id);
+      return { order_id: o!.id, status: 'cancelled' };
+    },
+    owner_heartbeat: (u) => {
+      const s = staffOf(u) ?? fail('NOT_ALLOWED');
+      touchOwner(s.restaurant_id);
+      return {
+        server_time: now(),
+        pending_count: db.orders.filter(
+          (o) => o.restaurant_id === s.restaurant_id && o.status === 'pending',
+        ).length,
+      };
+    },
+    owner_live_board: (u) => {
+      const s = staffOf(u) ?? fail('NOT_ALLOWED');
+      const rid = s.restaurant_id;
+      touchOwner(rid);
+      expire(rid);
+      return {
+        server_time: now(),
+        strict_mode: restaurantById(rid).strict_mode,
+        tables: db.tables
+          .filter((x) => x.restaurant_id === rid && x.is_active)
+          .sort((x, y) => (x.number as number) - (y.number as number))
+          .map((x) => {
+            const ses = openSessionOf(x.id);
+            if (ses) recalc(ses.id);
+            return {
+              id: x.id,
+              number: x.number,
+              label: x.label,
+              is_open: x.is_open,
+              session: ses
+                ? {
+                    id: ses.id,
+                    status: ses.status,
+                    bill_no: ses.bill_no,
+                    grand_total: ses.grand_total,
+                    opened_at: ses.opened_at,
+                    pending_count: db.orders.filter(
+                      (o) => o.session_id === ses.id && o.status === 'pending',
+                    ).length,
+                    accepted_count: db.orders.filter(
+                      (o) => o.session_id === ses.id && o.status === 'accepted',
+                    ).length,
+                  }
+                : null,
+            };
+          }),
+        pending: db.orders
+          .filter((o) => o.restaurant_id === rid && o.status === 'pending')
+          .sort((x, y) => T(x.placed_at) - T(y.placed_at))
+          .map((o) => {
+            const ses = db.table_sessions.find((x) => x.id === o.session_id)!;
+            const tbl = db.tables.find((x) => x.id === ses.table_id)!;
+            return {
+              id: o.id,
+              session_id: o.session_id,
+              round_no: o.round_no,
+              table_number: tbl.number,
+              table_label: tbl.label,
+              customer_name: o.customer_name,
+              note: o.note,
+              geo_status: o.geo_status,
+              geo_distance_m: o.geo_distance_m,
+              placed_at: o.placed_at,
+              expires_at: o.expires_at,
+              device_count: db.session_devices.filter((d) => d.session_id === o.session_id).length,
+              device_orders_today: db.orders.filter((x) => x.device_user_id === o.device_user_id)
+                .length,
+              items: db.order_items
+                .filter((i) => i.order_id === o.id)
+                .map((i) => ({
+                  id: i.id,
+                  name: i.name_snapshot,
+                  qty: i.qty,
+                  unit_price: i.unit_price_snapshot,
+                  modifiers: i.modifiers_snapshot,
+                  line_total: i.line_total,
+                })),
+            };
+          }),
+      };
+    },
+    owner_decide_order: (u, a) =>
+      once(u, a, () => {
+        const o = db.orders.find((x) => x.id === a.p_order_id) ?? fail('NOT_FOUND');
+        const s = staffOf(u);
+        if (!s || s.restaurant_id !== o.restaurant_id) fail('NOT_ALLOWED');
+        if (o.status !== 'pending') fail('ORDER_ALREADY_DECIDED');
+        if (T(o.expires_at) <= Date.now()) {
+          expire(o.restaurant_id);
+          return { order_id: o.id, status: 'expired' };
+        }
+        let decision = a.p_decision as string;
+        let reason = ((a.p_reason as string | null) ?? '').trim() || null;
+        if (decision === 'accept') {
+          for (const i of db.order_items.filter(
+            (x) =>
+              x.order_id === o.id &&
+              ((a.p_remove_item_ids as string[]) ?? []).includes(x.id as string),
+          ))
+            i.status = 'cancelled';
+          if (!db.order_items.some((x) => x.order_id === o.id && x.status === 'active')) {
+            decision = 'reject';
+            reason ??= 'Items not available';
+          }
+        }
+        if (decision === 'accept') {
+          o.status = 'accepted';
+          recalc(o.session_id);
+        } else {
+          if (!reason || reason.length < 2) fail('REASON_REQUIRED');
+          o.status = 'rejected';
+          o.reject_reason = reason;
+          cancelIfEmpty(o.session_id);
+        }
+        broadcast(o.restaurant_id, o.session_id);
+        return { order_id: o.id, status: o.status };
+      }),
+    owner_block_device: (u, a) =>
+      once(u, a, () => {
+        const o = db.orders.find((x) => x.id === a.p_order_id) ?? fail('NOT_FOUND');
+        const s = staffOf(u);
+        if (!s || s.restaurant_id !== o.restaurant_id) fail('NOT_ALLOWED');
+        db.blocked_devices.push({
+          restaurant_id: o.restaurant_id,
+          device_user_id: o.device_user_id,
+        });
+        for (const x of db.orders.filter(
+          (y) => y.device_user_id === o.device_user_id && y.status === 'pending',
+        )) {
+          x.status = 'rejected';
+          x.reject_reason = 'Blocked';
+        }
+        cancelIfEmpty(o.session_id);
+        broadcast(o.restaurant_id, o.session_id);
+        return { blocked: true };
+      }),
+    owner_set_table_open: (u, a) =>
+      once(u, a, () => {
+        const tbl = db.tables.find((x) => x.id === a.p_table_id) ?? fail('NOT_FOUND');
+        const s = staffOf(u);
+        if (!s || s.restaurant_id !== tbl.restaurant_id) fail('NOT_ALLOWED');
+        tbl.is_open = a.p_open;
+        broadcast(tbl.restaurant_id, null);
+        return { table_id: tbl.id, is_open: tbl.is_open };
+      }),
+  };
+
+  // ---------- realtime (Phoenix websocket, vsn 2.0.0 JSON arrays) ----------
+  const canListen = (u: User | null, topic: string) => {
+    if (!u) return false;
+    const [, kind, id] = topic.split(':');
+    if (kind === 'restaurant') return restaurantOf(u) === id;
+    if (kind === 'session')
+      return (
+        db.session_devices.some((d) => d.session_id === id && d.device_user_id === u.id) ||
+        db.table_sessions.some((x) => x.id === id && x.restaurant_id === restaurantOf(u))
+      );
+    return false;
+  };
+  const userFromToken = (token: string | undefined) => {
+    try {
+      const claims = JSON.parse(Buffer.from((token ?? '').split('.')[1], 'base64url').toString());
+      return db.users.find((x) => x.id === claims.sub) ?? null;
+    } catch {
+      return null;
+    }
+  };
+  await page.routeWebSocket(/supabase\.test\/realtime\/v1\/websocket/, (ws) => {
+    ws.onMessage((raw) => {
+      let msg: unknown[];
+      try {
+        msg = JSON.parse(String(raw));
+      } catch {
+        return;
+      }
+      if (!Array.isArray(msg)) return;
+      const [joinRef, ref, topic, event, payload] = msg as [
+        string | null,
+        string | null,
+        string,
+        string,
+        Row,
+      ];
+      const reply = (status: string, response: unknown = {}) =>
+        ws.send(JSON.stringify([joinRef, ref, topic, 'phx_reply', { status, response }]));
+      if (topic === 'phoenix' && event === 'heartbeat') return reply('ok');
+      if (event === 'phx_join') {
+        const u = userFromToken(payload?.access_token as string | undefined);
+        if (!canListen(u, topic)) {
+          // same behaviour as RLS on realtime.messages: join refused
+          return reply('error', { reason: 'Unauthorized' });
+        }
+        db.sockets.push({ ws, topic, joinRef });
+        return reply('ok', { postgres_changes: [] });
+      }
+      if (event === 'phx_leave') {
+        db.sockets = db.sockets.filter((x) => !(x.ws === ws && x.topic === topic));
+        return reply('ok');
+      }
+      if (event === 'access_token') return;
+      return reply('ok');
+    });
+    ws.onClose(() => {
+      db.sockets = db.sockets.filter((x) => x.ws !== ws);
+    });
+  });
+
   const rpcs: Record<string, (u: User | null, args: Row) => unknown> = {
+    ...liveRpcs,
     staff_mark_password_changed: (u) => {
       const s = db.staff.find((x) => x.user_id === u?.id);
       if (s) s.must_change_password = false;
@@ -368,6 +1048,7 @@ export async function mockSupabase(page: Page, db: MockDb = seedDb()): Promise<M
         return {};
       }
     };
+    if (db.offlinePages.has(page)) return route.abort('internetdisconnected');
     if (method === 'OPTIONS')
       return route.fulfill({
         status: 204,
@@ -389,6 +1070,12 @@ export async function mockSupabase(page: Page, db: MockDb = seedDb()): Promise<M
           msg: 'Invalid login credentials',
         });
       return json(route, 200, session(u));
+    }
+    if (path === '/auth/v1/signup' && method === 'POST') {
+      // anonymous sign-in (customer phones)
+      const nu: User = { id: uuid(), email: '', password: '', anonymous: true };
+      db.users.push(nu);
+      return json(route, 200, { ...session(nu), user: { ...userJson(nu), is_anonymous: true } });
     }
     if (path === '/auth/v1/user' && method === 'GET') {
       const u = callerOf(route);
@@ -494,8 +1181,13 @@ export async function mockSupabase(page: Page, db: MockDb = seedDb()): Promise<M
       const fn = path.replace('/rest/v1/rpc/', '');
       const impl = rpcs[fn];
       if (!impl) return json(route, 404, { code: 'PGRST202', message: `function ${fn} not found` });
+      const caller = callerOf(route);
+      db.rpcLog.push({ fn, args: body(), user: caller?.id ?? null });
+      // like the real GRANTs: a browser that is not logged in may only call customer_get_table
+      if (!caller && fn !== 'customer_get_table')
+        return json(route, 401, { code: '42501', message: `permission denied for function ${fn}` });
       try {
-        return json(route, 200, impl(callerOf(route), body()));
+        return json(route, 200, impl(caller, body()));
       } catch (e) {
         return json(route, 400, { code: 'P0001', message: (e as Error).message });
       }

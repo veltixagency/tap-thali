@@ -162,6 +162,9 @@ Har business table me `restaurant_id` (multi-restaurant ready).
 - Account/admin: `staff_mark_password_changed`, `admin_set_restaurant_status`, `admin_create_restaurant` (service_role only, via Edge Function)
 - `app_private.recalculate_session_total(session_id)` — bill logic ek hi jagah (private, not callable from the app)
 - Extra table `blocked_devices` (restaurant_id, device_user_id) — phone block is per restaurant
+- Step 3 (live + offline): `owner_live_board()`, `owner_heartbeat()`, optional `p_client_action_id` on every owner function that changes orders/bills (table `processed_actions` = applied once), `restaurants.owner_seen_at`, `guest_wifi_name/password`
+- Realtime: database triggers send a tiny "changed" ping on private channels `restaurant:<id>` (staff only) and `session:<id>` (phones in that bill); apps then refetch through the RPCs. No customer data travels in the ping. Supabase dashboard → Realtime → turn OFF "Allow public access".
+- Web Push: table `push_subscriptions`, `owner_save_push_subscription()`, Edge Function `push-new-order` (called by a Database Webhook on INSERT into `orders`)
 - Permission list for every function: `supabase/migrations/*_function_grants.sql`. Error codes: `docs/ERROR_CODES.md`
 
 ## Security, privacy aur zero data loss

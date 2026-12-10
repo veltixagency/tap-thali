@@ -1,0 +1,174 @@
+/**
+ * Owner live board data: tables, waiting orders, heartbeat and the actions on them.
+ * Order actions go through the offline outbox (see outbox.ts), so pressing Accept
+ * with no internet is saved and sent later — exactly once.
+ */
+import { friendlyError } from './errors';
+import { isNetworkError, readJson, writeJson } from './net';
+import type { OutboxAction, OutboxSender } from './outbox';
+import { getSupabase } from './supabase';
+
+export interface PendingItem {
+  id: string;
+  name: string;
+  qty: number;
+  unit_price: number;
+  modifiers: { name: string; price: number; qty: number }[];
+  line_total: number;
+}
+export interface PendingOrder {
+  id: string;
+  session_id: string;
+  round_no: number;
+  table_number: number;
+  table_label: string | null;
+  customer_name: string | null;
+  note: string | null;
+  geo_status: 'inside' | 'far' | 'unknown';
+  geo_distance_m: number | null;
+  placed_at: string;
+  expires_at: string;
+  device_count: number;
+  device_orders_today: number;
+  items: PendingItem[];
+}
+export interface LiveTable {
+  id: string;
+  number: number;
+  label: string | null;
+  is_open: boolean;
+  session: {
+    id: string;
+    status: 'open' | 'bill_requested';
+    bill_no: number;
+    grand_total: number;
+    opened_at: string;
+    pending_count: number;
+    accepted_count: number;
+  } | null;
+}
+export interface LiveBoard {
+  server_time: string;
+  strict_mode: boolean;
+  tables: LiveTable[];
+  pending: PendingOrder[];
+}
+
+export type TableState = 'closed' | 'free' | 'pending' | 'active' | 'bill';
+
+export function tableState(t: LiveTable, strict: boolean): TableState {
+  if (t.session?.status === 'bill_requested') return 'bill';
+  if (t.session && t.session.pending_count > 0) return 'pending';
+  if (t.session) return 'active';
+  return strict && !t.is_open ? 'closed' : 'free';
+}
+
+const db = () => getSupabase();
+const boardKey = (restaurantId: string) => `to.board.${restaurantId}`;
+
+export function cachedBoard(restaurantId: string): LiveBoard | null {
+  return readJson<LiveBoard>(boardKey(restaurantId));
+}
+
+export async function fetchBoard(restaurantId: string): Promise<LiveBoard> {
+  const { data, error } = await db().rpc('owner_live_board');
+  if (error) throw error;
+  writeJson(boardKey(restaurantId), data);
+  return data as LiveBoard;
+}
+
+export async function heartbeat(): Promise<void> {
+  const { error } = await db().rpc('owner_heartbeat');
+  if (error) throw error;
+}
+
+/** Realtime pings for this restaurant (private channel; only its staff may join). */
+export function listenToRestaurant(restaurantId: string, onChange: () => void): () => void {
+  const client = db();
+  const channel = client
+    .channel(`restaurant:${restaurantId}`, { config: { private: true } })
+    .on('broadcast', { event: 'changed' }, () => onChange())
+    .subscribe();
+  return () => {
+    void client.removeChannel(channel);
+  };
+}
+
+/** Sends one outbox action to the database with its client_action_id. */
+export const sendOutboxAction: OutboxSender = async (a: OutboxAction) => {
+  const fn =
+    a.kind === 'decide_order'
+      ? 'owner_decide_order'
+      : a.kind === 'block_device'
+        ? 'owner_block_device'
+        : 'owner_set_table_open';
+  const { data, error } = await db().rpc(fn, { ...a.args, p_client_action_id: a.id });
+  if (error) {
+    if (isNetworkError(error)) throw error;
+    return { failed: friendlyError(error) };
+  }
+  if ((data as { status?: string } | null)?.status === 'expired') {
+    return { failed: friendlyError('ORDER_EXPIRED') };
+  }
+  return 'ok';
+};
+
+// ---------------- sound + screen awake ----------------
+let audio: AudioContext | null = null;
+
+/** Must be called from a tap (browsers only allow sound after the person interacts). */
+export function unlockSound(): boolean {
+  try {
+    const Ctx =
+      window.AudioContext ??
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctx) return false;
+    audio ??= new Ctx();
+    void audio.resume();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Two short loud beeps; no sound file needed. */
+export function playNewOrderSound(): void {
+  if (!audio || audio.state !== 'running') return;
+  const now = audio.currentTime;
+  for (const [i, freq] of [880, 1175].entries()) {
+    const osc = audio.createOscillator();
+    const gain = audio.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0.0001, now + i * 0.25);
+    gain.gain.exponentialRampToValueAtTime(0.6, now + i * 0.25 + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.25 + 0.22);
+    osc.connect(gain).connect(audio.destination);
+    osc.start(now + i * 0.25);
+    osc.stop(now + i * 0.25 + 0.24);
+  }
+  if ('vibrate' in navigator) navigator.vibrate?.([200, 100, 200]);
+}
+
+interface WakeLockSentinelLike {
+  release: () => Promise<void>;
+}
+let wakeLock: WakeLockSentinelLike | null = null;
+export async function keepScreenOn(): Promise<boolean> {
+  try {
+    const wl = (
+      navigator as unknown as {
+        wakeLock?: { request: (t: 'screen') => Promise<WakeLockSentinelLike> };
+      }
+    ).wakeLock;
+    if (!wl) return false;
+    wakeLock = await wl.request('screen');
+    return true;
+  } catch {
+    return false;
+  }
+}
+export function releaseScreen() {
+  void wakeLock?.release();
+  wakeLock = null;
+}

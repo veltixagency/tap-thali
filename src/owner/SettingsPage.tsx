@@ -20,6 +20,8 @@ export function SettingsPage() {
     tax_percent: String(restaurant.tax_percent),
     strict_mode: restaurant.strict_mode,
     geo_radius_m: String(restaurant.geo_radius_m),
+    guest_wifi_name: restaurant.guest_wifi_name ?? '',
+    guest_wifi_password: restaurant.guest_wifi_password ?? '',
   });
   const [geo, setGeo] = useState<{ lat: number | null; lng: number | null }>({
     lat: restaurant.geo_lat,
@@ -230,6 +232,29 @@ export function SettingsPage() {
                     />
                   </div>
                 </div>
+              </div>
+            </Card>
+
+            <Card>
+              <h2 className="text-lg font-bold">{t.wifiSection}</h2>
+              <p className="mb-3 text-sm text-muted">{t.wifiHelp}</p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Input
+                  label={t.wifiNameLabel}
+                  value={form.guest_wifi_name}
+                  maxLength={40}
+                  autoComplete="off"
+                  onChange={(e) => set('guest_wifi_name', e.target.value)}
+                  error={errors.guest_wifi_name}
+                />
+                <Input
+                  label={t.wifiPasswordLabel}
+                  value={form.guest_wifi_password}
+                  maxLength={63}
+                  autoComplete="off"
+                  onChange={(e) => set('guest_wifi_password', e.target.value)}
+                  error={errors.guest_wifi_password}
+                />
               </div>
             </Card>
 

@@ -8,8 +8,8 @@ Customer table pe QR scan karta hai, bina signup ke order karta hai, owner verif
 | --- | --- | --- |
 | 1 | Foundation: database, security, RPC functions, admin Edge Function, tests, CI | ✅ Done |
 | 2 | Design system + owner/admin app | ✅ Done |
-| 3 | Customer ordering + live owner popup | ⏳ Next |
-| 4 | Bill, payment, history, analytics, backup | — |
+| 3 | Customer ordering + live owner popup + offline system | ✅ Done |
+| 4 | Bill, payment, history, analytics, backup | ⏳ Next |
 | 5 | Security audit, polish, free deploy | — |
 
 ## Folder structure
@@ -22,20 +22,22 @@ qr-ordering/
 ├── src/
 │   ├── owner/                    owner app: login, menu, tables & QR print, settings, staff
 │   ├── admin/                    platform admin: restaurants, suspend, plan date
-│   ├── customer/                 customer menu (phase 3)
+│   ├── customer/                 customer menu, cart, order status (no signup)
+│   ├── sw/                       service worker: offline app shell + Web Push
 │   ├── ui/                       design system (Figma Food-kit theme, see docs/DESIGN.md) — /dev/ui in dev
 │   ├── dev/                      component gallery, dev only
 │   ├── lib/                      supabase client, env guard, strings
 │   └── App.tsx                   routes: /t/:qrToken, /owner, /admin
 ├── supabase/
 │   ├── config.jsonc              local Supabase settings (anonymous sign-in on, passwords ≥10)
-│   ├── migrations/               0001 tables → 0002 RLS → 0003 helpers → 0004 customer → 0005 owner/admin → 0006 grants
-│   ├── functions/                Edge Functions: admin-create-owner, owner-create-staff (+ _shared)
-│   ├── tests/                    pgTAP database tests (148 checks)
+│   ├── migrations/               0001 tables → 0002 RLS → 0003 helpers → 0004 customer → 0005 owner/admin → 0006 grants → 0007 staff/storage → 0008 live + offline → 0009 web push
+│   ├── functions/                Edge Functions: admin-create-owner, owner-create-staff, push-new-order (+ _shared)
+│   ├── tests/                    pgTAP database tests (195 checks)
 │   └── seed.sql                  2 demo restaurants (local only)
 ├── scripts/
 │   ├── test-db-local.sh          DB tests on plain PostgreSQL (no Docker)
 │   ├── check-no-secrets.sh       fails if a secret is in the build
+│   ├── lighthouse/run.sh         mobile Lighthouse score of the customer menu
 │   └── local-db/supabase-shim.sql
 └── .github/workflows/ci.yml      lint, types, tests, build, secret scan, pgTAP, Deno check
 ```

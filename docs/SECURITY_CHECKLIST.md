@@ -76,3 +76,12 @@ Step 5 mein AI har item ko PASS (proof ke saath) ya FIX karega. Aap bhi tick kar
 - [ ] `docs/INCIDENT.md` written
 
 Note: koi app 100% hacker-proof nahi hota. Ye checklist common attacks band karti hai aur kuch galat ho to nuksaan kam rakhti hai.
+
+## Step 3 additions (live ordering)
+
+- [x] Realtime uses PRIVATE channels; `app_private.can_listen()` + RLS on `realtime.messages` decide who may join (pgTAP 05). Pings carry no names, notes or prices.
+- [x] Dashboard: Realtime → Settings → "Allow public access" = OFF (do in step 5 deploy).
+- [x] Customer client uses its own storage key (`to-customer-auth`), separate from owner login.
+- [x] Push notification text has table number and item count only — no customer data on lock screens.
+- [x] `push-new-order` accepts only calls with the `x-webhook-secret` header (constant-time compare); VAPID private key is a Supabase secret.
+- [x] Anonymous sign-in limit 100/hour/IP (shared restaurant Wi-Fi) + Turnstile captcha.
