@@ -34,6 +34,13 @@ React + Vite + TypeScript (strict) + Tailwind + React Router + zod · Supabase (
 
   Then: "Not done / known issues:" list (write "none" if none), and "Commands I ran:".
 
+## Offline rules (most important for the restaurant)
+- Design in docs/BLUEPRINT.md → "Offline aur kamzor internet". The app must never lose an action because the internet dropped.
+- Owner money/order actions offline go to an IndexedDB outbox and replay in order with a `client_action_id`; the database ignores duplicates (`processed_actions`).
+- Customer order submit retries with the SAME idempotency key; cart and last menu are cached on the phone.
+- Never show "done" for something that has not reached the server: show a clear "waiting to sync" state.
+- Every offline feature needs a Playwright test using `context.setOffline(true)` → action → `setOffline(false)` → check the server state.
+
 ## UI rules
 - Mobile-first: design at 360px width first, then tablet, then desktop.
 - Tap targets ≥ 44px, body text ≥ 16px, WCAG AA contrast, visible focus ring.

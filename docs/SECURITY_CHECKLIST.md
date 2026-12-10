@@ -64,6 +64,12 @@ Step 5 mein AI har item ko PASS (proof ke saath) ya FIX karega. Aap bhi tick kar
 - [ ] Tampered price
 - [ ] Order after session close
 
+## Offline safety
+- [ ] Owner outbox replays in order; repeated client_action_id applied once
+- [ ] Nothing shows "done" before the server confirmed it
+- [ ] Customer retry after reconnect never creates a second order
+- [ ] Cached data on the phone holds no secrets (only menu + own bill)
+
 ## Data safety
 - [ ] Nightly encrypted backup runs in GitHub Actions
 - [ ] Restore tested once (row counts match)

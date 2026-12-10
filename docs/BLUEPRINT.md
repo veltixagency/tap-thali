@@ -194,6 +194,39 @@ Har business table me `restaurant_id` (multi-restaurant ready).
 | Supabase problem | Nightly encrypted `pg_dump` via GitHub Actions + CSV export |
 | Galat action | Audit log + 5 min undo |
 
+## Offline aur kamzor internet (zaroori)
+
+Faisla (Dec 2026): **cloud wala system hi rahega, lekin net jaane pe kuch rukega ya khoyega nahi.** Har client pe ₹0 mein chalta hai, laptop zaroori nahi.
+
+Sach: customer ka phone aur owner ka device bina network ke baat nahi kar sakte. Customer apne mobile data se order karta hai; owner ka device restaurant Wi-Fi ya apne phone ke data/hotspot se.
+
+### Owner device (sabse zaroori)
+
+| Halat | Kya hoga |
+| --- | --- |
+| Net chala gaya | App band nahi hota (PWA: app ki files phone mein saved). Upar banner: "Offline — aakhri saved data dikh raha hai" |
+| Offline mein Accept / Reject / Not served / Discount / Payment done | Action phone ki **outbox** (IndexedDB) mein save, screen pe "sync baaki" badge. Net aate hi same order mein server ko bheja jaata hai |
+| Ek hi action do baar pahunch gaya | Har action ki apni ID (`client_action_id`); server `processed_actions` table se duplicate pehchaan ke dobara apply nahi karta |
+| Offline ke beech kuch badal gaya (jaise order expire ho gaya) | Server code wapas deta hai; owner ko "Sync nahi ho paaya" list dikhti hai, wahi decide karta hai. Kuch chupchaap nahi badalta |
+| Menu / settings / staff edit | Offline mein band, saaf message: "Ye badlav internet aane pe karein" (galat data se bachav) |
+| Owner device kitni der se offline hai | Owner app har 30 sec "heartbeat" bhejta hai (`restaurants.owner_seen_at`) |
+
+### Customer phone
+
+| Halat | Kya hoga |
+| --- | --- |
+| Net kamzor / beech mein gaya | Cart phone mein saved; "Place order" same idempotency key ke saath apne aap dobara bheja jaata hai jab net aaye (double order nahi) |
+| Menu dobara kholna | Pichli baar ka menu phone mein cache, turant khulta hai; net aate hi update |
+| Status | Net aate hi apne aap refresh (realtime + 15 sec polling) |
+| Restaurant ka owner device offline (heartbeat 60 sec se purana) | Customer ko dikhega: "Restaurant ka system abhi offline hai, order save hai — waiter ko bata dijiye." Pending order 10 min mein expire **nahi** hoga jab tak owner device wapas online na aaye |
+| Customer ke paas data hi nahi | "Internet nahi hai, waiter ko bulaiye" + QR card pe restaurant ka guest Wi-Fi naam/password (owner chahe to settings mein daale) |
+
+### Kya offline mein possible nahi (honest)
+
+- Owner offline ho to **naye** orders uske paas tab tak nahi dikhte jab tak net wapas na aaye (orders cloud mein safe rehte hain). Isliye counter device ke liye backup: phone ka hotspot.
+- Payment ka "Paid" customer ke phone pe tab dikhega jab owner ka sync ho jaaye.
+- Pura bina-internet (local laptop server) mode abhi nahi; agar kisi client ko chahiye to baad mein alag add-on.
+
 ## Owner dashboard aur analytics
 
 Owner app = PWA, counter pe ek Android phone/tablet pe khula rahe.

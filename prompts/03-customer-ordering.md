@@ -15,12 +15,17 @@ Owner live board:
 5. Table grid coloured by status (free, open, pending, active, bill requested), pending count badge in the header, 'Start shift' button that unlocks sound and requests Screen Wake Lock.
 6. New order popup with sound: table, round, items, add-ons, note, device count, location signal (inside / far + distance / not shared), waiting time. Owner can untick unavailable items, Accept, Reject with reason, Block device. Several pending orders queue one after another. The customer sees the decision instantly.
 7. Strict mode: 'Open table' action on the board. Optional /kitchen view showing accepted items with a Ready button.
-8. Owner app as an installable PWA with Web Push for background notifications (VAPID keys as secrets).
+8. Owner app as an installable PWA (vite-plugin-pwa) with Web Push for background notifications (VAPID keys as secrets). The app shell and last-loaded data (menu, tables, open bills) are cached so the owner app opens with no internet.
+
+OFFLINE (read docs/BLUEPRINT.md "Offline aur kamzor internet" and CLAUDE.md offline rules first):
+9. Migration: processed_actions(client_action_id unique, restaurant_id, action, result, created_at) and restaurants.owner_seen_at. Every owner_* RPC that changes orders/bills gets an optional p_client_action_id; a repeated id returns the first result without applying again. owner_heartbeat() updates owner_seen_at. Pending orders do not expire while the owner device has been offline (owner_seen_at older than 60 s); customer_get_table/customer_get_my_session return owner_online.
+10. Owner outbox in IndexedDB: accept/reject/block while offline are queued with a client_action_id, shown with a 'waiting to sync' badge, replayed in order on reconnect; failures (e.g. ORDER_EXPIRED) go to a 'Could not sync' list for the owner. Menu/settings edits are disabled offline with a clear message.
+11. Customer: cached menu (stale-while-revalidate), order submit auto-retries with the same idempotency key when the network returns, banner when owner device is offline ('Restaurant system is offline, your order is saved — please tell the waiter'), optional guest Wi-Fi name/password from settings shown on the 'no internet' screen and printed on the QR card.
 
 TESTS (Playwright with two browser contexts = customer phone + owner):
 - Full flow: scan -> menu -> item with add-on -> order -> owner popup -> accept -> customer sees accepted -> add more -> second round accepted -> running bill correct.
 - Attack tests, each must be BLOCKED and the report must say how: tampered price/total in the request; random and regenerated (old) QR token; ordering on a closed table in strict mode; double-click submit (only one order); 6th order inside 10 minutes; blocked device; customer B reading customer A's session by changing IDs; calling owner RPCs as an anonymous user; another restaurant's item ID inside an order; XSS payload in name and note shown as plain text; qty 0 and qty 999.
-- Network test: customer goes offline then online, status catches up without a page refresh.
+- Network tests (context.setOffline): customer goes offline then online, status catches up without a refresh; customer taps Place order while offline → order arrives exactly once after reconnect; owner accepts while offline → badge 'waiting to sync' → reconnect → order accepted once on the server; same client_action_id sent twice is applied once (pgTAP); owner offline > 60 s → customer sees the offline banner and the pending order does not expire.
 - @axe-core/playwright on customer pages; Lighthouse mobile performance of the menu page at least 85 (report the score).
 - Screenshots of every customer screen at 360px; look at them and fix any layout problem.
 
