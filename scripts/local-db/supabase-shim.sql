@@ -100,7 +100,13 @@ alter default privileges in schema public grant all on tables to anon, authentic
 alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
 alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
 
-create extension if not exists pgtap with schema extensions;
+-- pgTAP only where installed (database tests need it; attack + backup scripts do not)
+do $$
+begin
+  if exists (select 1 from pg_available_extensions where name = 'pgtap') then
+    create extension if not exists pgtap with schema extensions;
+  end if;
+end $$;
 
 -- Minimal Supabase Realtime (broadcast from the database + private channel RLS).
 create schema if not exists realtime;

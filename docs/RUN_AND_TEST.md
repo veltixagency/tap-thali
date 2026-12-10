@@ -163,7 +163,19 @@ sudo apt update
 sudo apt install -y postgresql-16 postgresql-16-pgtap libtap-parser-sourcehandler-pgtap-perl gnupg
 npm ci
 ```
-(Mac: `brew install postgresql@16 pgtap gnupg` aur `export PGBIN=$(brew --prefix postgresql@16)/bin`)
+**Mac (Homebrew):** Homebrew mein `pgtap` naam ka package **nahi hai**, isliye do hisson mein:
+```bash
+# 1) attack-test aur backup-restore-test ke liye itna kaafi hai
+brew install postgresql@16 gnupg
+# 2) sirf database tests (npm run db:test:local) ke liye: pgTAP source se + pg_prove
+git clone --depth 1 https://github.com/theory/pgtap.git /tmp/pgtap
+make -C /tmp/pgtap PG_CONFIG="$(brew --prefix postgresql@16)/bin/pg_config"
+make -C /tmp/pgtap install PG_CONFIG="$(brew --prefix postgresql@16)/bin/pg_config"
+brew install cpanminus
+cpanm TAP::Parser::SourceHandler::pgTAP        # pg_prove command deta hai
+export PATH="$HOME/perl5/bin:$PATH"            # agar `pg_prove` na mile (cpanm ne jo path bataya wo daalo)
+```
+Scripts PostgreSQL 16 khud dhoondh lete hain (`/usr/lib/postgresql/16` ya `brew --prefix postgresql@16`), `PGBIN` set karna zaroori nahi.
 
 | Command | Kya check karta hai | Time |
 | --- | --- | --- |
@@ -203,7 +215,10 @@ Sab ✔ → `docs/DEPLOY.md` se free mein live karo.
 
 | Problem | Hal |
 | --- | --- |
+| `supabase start`: "docker: command not found" | Docker Desktop install hi nahi hai → install karo (Mac: "Apple silicon" wala), kholo, `docker --version` check karo. Ya Option B use karo |
 | `supabase start`: "Cannot connect to the Docker daemon" | Docker Desktop kholo, "Running" hone do, phir dobara |
+| `brew install ... pgtap`: "No available formula" | Homebrew mein pgtap nahi hai — upar Mac wale steps se source se install karo |
+| `npx playwright install` pe "without first installing your project's dependencies" | Pehle `npm ci` chalao, phir `npx playwright install chromium` |
 | `supabase start`: config/jsonc wala error | `npx supabase@latest ...` use karo (CLI 3.1+ chahiye) |
 | Port already in use (5173 / 54321) | Purana terminal band karo, ya `npx supabase stop` |
 | Login pe "Invalid API key" / kuch load nahi hota | `.env` ka URL/anon key check karo, phir `npm run dev` restart (`.env` badalne ke baad restart zaroori) |
