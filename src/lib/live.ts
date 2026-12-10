@@ -47,11 +47,24 @@ export interface LiveTable {
     accepted_count: number;
   } | null;
 }
+export interface LiveCall {
+  id: string;
+  kind: 'waiter' | 'water' | 'clean' | 'cutlery';
+  note: string | null;
+  status: 'open' | 'accepted';
+  created_at: string;
+  accepted_at: string | null;
+  table_id: string;
+  table_number: number;
+  table_label: string | null;
+}
 export interface LiveBoard {
   server_time: string;
   strict_mode: boolean;
   tables: LiveTable[];
   pending: PendingOrder[];
+  /** Guests calling staff (open = nobody sent yet, accepted = staff on the way). */
+  calls?: LiveCall[];
 }
 
 export type TableState = 'closed' | 'free' | 'pending' | 'active' | 'bill';
@@ -146,6 +159,25 @@ export function playNewOrderSound(): void {
     osc.stop(now + i * 0.25 + 0.24);
   }
   if ('vibrate' in navigator) navigator.vibrate?.([200, 100, 200]);
+}
+
+/** Soft "ding-dong" for a table calling staff (different from the new-order beeps). */
+export function playCallSound(): void {
+  if (!audio || audio.state !== 'running') return;
+  const now = audio.currentTime;
+  for (const [i, freq] of [1319, 988].entries()) {
+    const osc = audio.createOscillator();
+    const gain = audio.createGain();
+    osc.type = 'triangle';
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0.0001, now + i * 0.32);
+    gain.gain.exponentialRampToValueAtTime(0.5, now + i * 0.32 + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.32 + 0.5);
+    osc.connect(gain).connect(audio.destination);
+    osc.start(now + i * 0.32);
+    osc.stop(now + i * 0.32 + 0.52);
+  }
+  if ('vibrate' in navigator) navigator.vibrate?.([120, 80, 120]);
 }
 
 interface WakeLockSentinelLike {

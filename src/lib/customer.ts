@@ -68,10 +68,22 @@ export interface Bill {
   }[];
   upi: { upi_id: string; payee_name: string; amount: number; note: string } | null;
 }
+export type CallKind = 'waiter' | 'water' | 'clean' | 'cutlery';
+export interface StaffCall {
+  id: string;
+  kind: CallKind;
+  note: string | null;
+  status: 'open' | 'accepted' | 'done' | 'cancelled';
+  created_at: string;
+  accepted_at: string | null;
+  done_at: string | null;
+}
 export interface MySession {
   session: Bill | null;
   table_has_active_session: boolean;
   owner_online: boolean;
+  call?: StaffCall | null;
+  my_rating?: { stars: number; comment: string | null } | null;
 }
 
 let client: SupabaseClient | null = null;
@@ -218,6 +230,33 @@ export async function requestBill(token: string) {
 export async function cancelOrder(orderId: string) {
   await ensureCustomerLogin();
   return must(await customerDb().rpc('customer_cancel_pending_order', { p_order_id: orderId }));
+}
+
+export async function callStaff(token: string, kind: CallKind, note: string) {
+  await ensureCustomerLogin();
+  return must(
+    await customerDb().rpc('customer_call_staff', {
+      p_qr_token: token,
+      p_kind: kind,
+      p_note: note.trim() || null,
+    }),
+  ) as { request: StaffCall; duplicate: boolean };
+}
+
+export async function cancelCall(requestId: string) {
+  await ensureCustomerLogin();
+  return must(await customerDb().rpc('customer_cancel_call', { p_request_id: requestId }));
+}
+
+export async function rateBill(sessionId: string, stars: number, comment: string) {
+  await ensureCustomerLogin();
+  return must(
+    await customerDb().rpc('customer_rate', {
+      p_session_id: sessionId,
+      p_stars: stars,
+      p_comment: comment.trim() || null,
+    }),
+  ) as { stars: number; comment: string | null };
 }
 
 /** Live "something changed" pings for this phone's bill (private channel, checked by RLS). */

@@ -12,7 +12,7 @@ export function Card({
 }) {
   return (
     <Tag
-      className={`rounded-3xl border border-line bg-surface p-4 shadow-card md:p-5 ${className}`}
+      className={`rounded-3xl border border-line/70 bg-surface p-4 shadow-card md:p-5 ${className}`}
     >
       {children}
     </Tag>
@@ -60,36 +60,54 @@ function TabLink({ item }: { item: TabItem }) {
       to={item.to}
       end={item.end}
       className={({ isActive }) =>
-        `flex min-h-16 flex-col items-center justify-center gap-1 px-1 text-xs font-bold md:min-h-12 md:flex-row md:justify-start md:gap-3 md:rounded-2xl md:px-4 md:text-base ${
-          isActive ? 'text-accent-text md:bg-primary-soft' : 'text-muted hover:text-ink'
+        `group flex min-h-16 flex-col items-center justify-center gap-1 px-1 text-xs font-bold transition-colors md:min-h-12 md:flex-row md:justify-start md:gap-3 md:rounded-2xl md:px-4 md:text-[15px] ${
+          isActive
+            ? 'text-ink md:bg-primary md:text-on-primary md:shadow-[0_8px_20px_-6px_rgb(255_178_30_/_0.55)]'
+            : 'text-muted hover:text-ink md:hover:bg-surface-2'
         }`
       }
     >
-      <span className="leading-none">{item.icon}</span>
-      <span>{item.label}</span>
+      {({ isActive }) => (
+        <>
+          <span
+            className={`grid h-8 w-12 place-items-center rounded-full leading-none md:h-auto md:w-auto md:rounded-none md:bg-transparent ${
+              isActive ? 'bg-primary text-on-primary' : ''
+            }`}
+          >
+            {item.icon}
+          </span>
+          <span>{item.label}</span>
+        </>
+      )}
     </NavLink>
   );
 }
 
 /**
- * Phones: white bottom bar with rounded top and a round "+" in the middle (Figma chef-app style).
- * Tablets/desktops: left side bar with the action as the first button.
+ * Phones: white bottom bar with rounded top and a round "+" in the middle.
+ * Tablets/desktops: white side bar (logo on top, nav pills, a card at the bottom).
  */
 export function TabBar({
   items,
   label,
   action,
+  top,
+  bottom,
 }: {
   items: TabItem[];
   label: string;
   action?: TabAction;
+  /** desktop side bar: shown above the links (logo) */
+  top?: ReactNode;
+  /** desktop side bar: shown under the links (promo / help card) */
+  bottom?: ReactNode;
 }) {
   const phone = items.filter((i) => i.mobile !== false);
   const half = Math.ceil(phone.length / 2);
   return (
     <nav
       aria-label={label}
-      className="no-print fixed inset-x-0 bottom-0 z-40 rounded-t-3xl bg-surface pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_30px_rgb(18_18_35_/_0.08)] md:static md:w-60 md:shrink-0 md:rounded-none md:border-r md:border-line md:bg-transparent md:pb-0 md:shadow-none"
+      className="no-print fixed inset-x-0 bottom-0 z-40 rounded-t-3xl bg-surface pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_30px_rgb(18_18_35_/_0.08)] md:sticky md:top-0 md:flex md:h-dvh md:w-64 md:shrink-0 md:flex-col md:rounded-none md:pb-0 md:shadow-[1px_0_0_var(--line)]"
     >
       {/* phone */}
       <ul className={`grid items-center md:hidden ${action ? 'grid-cols-5' : 'grid-cols-4'}`}>
@@ -104,7 +122,7 @@ export function TabBar({
               type="button"
               onClick={action.onClick}
               aria-label={action.label}
-              className="grid h-14 w-14 -translate-y-1 place-items-center rounded-full border border-accent-ui bg-primary-soft text-accent-text shadow-card"
+              className="grid h-14 w-14 -translate-y-2 place-items-center rounded-full bg-primary text-on-primary shadow-[0_10px_24px_-6px_rgb(255_178_30_/_0.7)]"
             >
               {action.icon}
             </button>
@@ -117,25 +135,27 @@ export function TabBar({
         ))}
       </ul>
       {/* tablet / desktop */}
-      <ul className="hidden md:flex md:flex-col md:gap-1 md:p-3">
+      {top && <div className="hidden px-6 pb-4 pt-7 md:block">{top}</div>}
+      <ul className="hidden md:flex md:flex-col md:gap-1.5 md:px-4 md:py-2">
+        {items.map((item) => (
+          <li key={item.to}>
+            <TabLink item={item} />
+          </li>
+        ))}
         {action && (
-          <li className="mb-2">
+          <li className="mt-2">
             <button
               type="button"
               onClick={action.onClick}
-              className="flex min-h-12 w-full items-center gap-3 rounded-2xl bg-primary px-4 font-bold text-on-primary hover:bg-primary-hover"
+              className="flex min-h-12 w-full items-center gap-3 rounded-2xl border-2 border-dashed border-line px-4 font-bold text-accent-text hover:bg-primary-soft"
             >
               {action.icon}
               <span>{action.label}</span>
             </button>
           </li>
         )}
-        {items.map((item) => (
-          <li key={item.to}>
-            <TabLink item={item} />
-          </li>
-        ))}
       </ul>
+      {bottom && <div className="mt-auto hidden p-4 md:block">{bottom}</div>}
     </nav>
   );
 }

@@ -108,6 +108,17 @@ test('full dinner: 3 rounds, not served, discount, bill, UPI, payment done, rese
   await expect(p.getByTestId('order-status')).toHaveText('Paid, thank you!', { timeout: 4000 });
   expect(db.payments).toHaveLength(1);
 
+  // receipt: small text link under "Paid", downloads a PNG of the exact bill
+  const [receipt] = await Promise.all([
+    p.waitForEvent('download'),
+    p.getByRole('button', { name: 'Download receipt' }).click(),
+  ]);
+  expect(receipt.suggestedFilename()).toBe('receipt-spice-garden-1.png');
+  const png = Buffer.concat(await (await receipt.createReadStream()).toArray());
+  expect(png.subarray(1, 4).toString()).toBe('PNG');
+  expect(png.length).toBeGreaterThan(20_000);
+  await receipt.saveAs('e2e/screenshots/receipt-sample.png');
+
   // table is reset: closed again (strict) and a new customer sees an empty table
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('table-2')).toHaveAttribute('data-state', 'closed');

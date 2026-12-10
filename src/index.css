@@ -82,7 +82,66 @@
   color-scheme: dark;
 }
 
+/* -------------------------------------------------------------------------
+   Owner dashboard theme ("GoMeal"-style): warm amber + white cards on a soft
+   grey canvas. Set on <html> only while the owner app is open, so the
+   customer menu keeps its own orange theme.
+   Contrast: dark text on amber (#FFB21E) = 10:1; amber TEXT uses --accent-text.
+   The guest menu (QR scan) uses the same warm palette via .theme-guest.
+   ------------------------------------------------------------------------- */
+.theme-owner,
+.theme-guest {
+  --bg: #f5f5f7;
+  --surface: #ffffff;
+  --surface-2: #f6f6f8;
+  --ink: #1b1b23;
+  --ink-2: #2f3038;
+  --muted: #6b6d78;
+  --line: #ececf1;
+  --primary: #ffb21e;
+  --primary-hover: #f5a400;
+  --primary-ink: #8a5300;
+  --primary-soft: #fff6e1;
+  --on-primary: #1b1b23;
+  --accent: #ffe1a1;
+  --on-accent: #1b1b23;
+  --accent-ui: #ffb21e;
+  --accent-text: #8a5300;
+  --chip: #fff1cf;
+  --hero: #1b1b23;
+  --navy: #1b1b23;
+  --on-navy: #ffffff;
+  --coral: #f25c54;
+  --coral-soft: #feeceb;
+  --shadow: 0 1px 2px rgb(27 27 35 / 0.03), 0 10px 30px rgb(27 27 35 / 0.06);
+}
+.theme-owner.dark {
+  --bg: #131318;
+  --surface: #1d1d24;
+  --surface-2: #26262f;
+  --ink: #f4f4f7;
+  --ink-2: #d9d9e0;
+  --muted: #a4a5b2;
+  --line: #31313c;
+  --primary: #ffb21e;
+  --primary-hover: #ffc24d;
+  --primary-ink: #ffc85a;
+  --primary-soft: #33280f;
+  --on-primary: #1b1b23;
+  --accent: #ffd27c;
+  --on-accent: #1b1b23;
+  --accent-ui: #ffb21e;
+  --accent-text: #ffc85a;
+  --chip: #33280f;
+  --navy: #2c2c38;
+  --coral: #ff8a80;
+  --coral-soft: #3d1d1d;
+  --shadow: 0 2px 8px rgb(0 0 0 / 0.35);
+}
+
 @theme inline {
+  --color-coral: var(--coral, #f25c54);
+  --color-coral-soft: var(--coral-soft, #feeceb);
   --color-bg: var(--bg);
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
@@ -127,11 +186,79 @@ body {
   min-height: 100dvh;
 }
 
+/* Amber hero banner used on the owner dashboard */
+.owner-hero {
+  background:
+    radial-gradient(circle at 88% 18%, rgb(255 255 255 / 0.35) 0 64px, transparent 65px),
+    radial-gradient(circle at 98% 92%, rgb(255 255 255 / 0.22) 0 90px, transparent 91px),
+    linear-gradient(120deg, #ffb21e 0%, #ffc547 60%, #ffd36e 100%);
+  color: #1b1b23;
+}
+.dark .owner-hero {
+  background:
+    radial-gradient(circle at 88% 18%, rgb(255 255 255 / 0.12) 0 64px, transparent 65px),
+    linear-gradient(120deg, #ffb21e 0%, #f0a514 100%);
+}
+
 /* One visible focus style everywhere (keyboard users). */
 :focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 2px;
   border-radius: 8px;
+}
+
+/* ---------- guest menu motion (all short; off for reduced motion below) ---------- */
+@keyframes guest-up {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes guest-pop {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.18);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes guest-ring {
+  0% {
+    transform: scale(0.85);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(1.7);
+    opacity: 0;
+  }
+}
+@keyframes guest-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+.guest-up {
+  animation: guest-up 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.guest-pop {
+  animation: guest-pop 0.35s ease-out;
+}
+.guest-ring {
+  animation: guest-ring 1.6s ease-out infinite;
+}
+.guest-float {
+  animation: guest-float 3.2s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {

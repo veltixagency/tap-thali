@@ -25,6 +25,7 @@ async function fit(page: Page, name: string) {
 }
 
 test('every screen fits a 360 px phone', async ({ page, browser }) => {
+  test.setTimeout(90_000); // 14 screens × axe scan
   const db = seedDb();
   db.staff.forEach((s) => (s.must_change_password = false));
   await mockSupabase(page, db);

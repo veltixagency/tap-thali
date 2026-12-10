@@ -245,6 +245,8 @@ export function seedDb() {
     blocked_devices: [] as Row[],
     discounts: [] as Row[],
     payments: [] as Row[],
+    service_requests: [] as Row[],
+    ratings: [] as Row[],
     processed_actions: {} as Record<string, { actor: string; result: unknown }>,
     sockets: [] as Sock[],
     /** pages that are "offline" for the fake server (requests fail like a dropped connection) */
@@ -399,6 +401,16 @@ export async function mockSupabase(page: Page, db: MockDb = seedDb()): Promise<M
     db.table_sessions.find(
       (x) => x.table_id === tableId && ['open', 'bill_requested'].includes(x.status as string),
     );
+
+  const callJson = (x: Row) => ({
+    id: x.id,
+    kind: x.kind,
+    note: x.note,
+    status: x.status,
+    created_at: x.created_at,
+    accepted_at: x.accepted_at,
+    done_at: x.done_at,
+  });
 
   function broadcast(rid: unknown, sessionId: unknown) {
     for (const s of db.sockets) {
@@ -781,11 +793,146 @@ export async function mockSupabase(page: Page, db: MockDb = seedDb()): Promise<M
             Number(['open', 'bill_requested'].includes(y.status as string)) -
             Number(['open', 'bill_requested'].includes(x.status as string)),
         );
+      const call = db.service_requests
+        .filter(
+          (x) =>
+            x.table_id === tbl!.id &&
+            x.device_user_id === u!.id &&
+            (['open', 'accepted'].includes(x.status as string) ||
+              (x.status === 'done' && T(x.done_at) > Date.now() - 120_000)),
+        )
+        .sort((x, y) => T(y.created_at) - T(x.created_at))[0];
+      const rating = mine[0]
+        ? db.ratings.find((x) => x.session_id === mine[0].id && x.device_user_id === u!.id)
+        : undefined;
       return {
         session: mine[0] ? billJson(mine[0].id, u!.id, false) : null,
         table_has_active_session: Boolean(openSessionOf(tbl!.id)),
         owner_online: !ownerOffline(r),
         server_time: now(),
+        call: call ? callJson(call) : null,
+        my_rating: rating ? { stars: rating.stars, comment: rating.comment } : null,
+      };
+    },
+    customer_call_staff: (u, a) => {
+      if (!u) fail('AUTH_REQUIRED');
+      if (!['waiter', 'water', 'clean', 'cutlery'].includes(a.p_kind as string))
+        fail('INPUT_INVALID');
+      const note = ((a.p_note as string | null) ?? '').trim() || null;
+      if ((note?.length ?? 0) > 120) fail('INPUT_TOO_LONG');
+      const tbl = db.tables.find((x) => x.qr_token === a.p_qr_token && x.is_active);
+      if (!tbl) fail('QR_INVALID');
+      const r = restaurantById(tbl!.restaurant_id);
+      if (!isLive(r)) fail('RESTAURANT_PAUSED');
+      if (db.blocked_devices.some((b) => b.restaurant_id === r.id && b.device_user_id === u!.id))
+        fail('DEVICE_BLOCKED');
+      const open = db.service_requests.find(
+        (x) =>
+          x.table_id === tbl!.id &&
+          x.device_user_id === u!.id &&
+          ['open', 'accepted'].includes(x.status as string),
+      );
+      if (open) return { request: callJson(open), duplicate: true };
+      if (
+        db.service_requests.filter(
+          (x) => x.device_user_id === u!.id && T(x.created_at) > Date.now() - 1_800_000,
+        ).length >= 6
+      )
+        fail('TOO_MANY_CALLS');
+      const req: Row = {
+        id: uuid(),
+        restaurant_id: r.id,
+        table_id: tbl!.id,
+        device_user_id: u!.id,
+        kind: a.p_kind,
+        note,
+        status: 'open',
+        created_at: now(),
+        accepted_at: null,
+        done_at: null,
+      };
+      db.service_requests.push(req);
+      broadcast(r.id, null);
+      return { request: callJson(req), duplicate: false };
+    },
+    customer_cancel_call: (u, a) => {
+      const req = db.service_requests.find(
+        (x) => x.id === a.p_request_id && x.device_user_id === u?.id && x.status === 'open',
+      );
+      if (!req) fail('NOT_FOUND');
+      req!.status = 'cancelled';
+      broadcast(req!.restaurant_id, null);
+      return { request: callJson(req!) };
+    },
+    customer_rate: (u, a) => {
+      if (!u) fail('AUTH_REQUIRED');
+      const stars = Number(a.p_stars);
+      if (!Number.isInteger(stars) || stars < 1 || stars > 5) fail('INPUT_INVALID');
+      const comment = ((a.p_comment as string | null) ?? '').trim() || null;
+      if ((comment?.length ?? 0) > 300) fail('INPUT_TOO_LONG');
+      const ses = db.table_sessions.find(
+        (x) =>
+          x.id === a.p_session_id &&
+          db.session_devices.some((d) => d.session_id === x.id && d.device_user_id === u!.id),
+      );
+      if (!ses) fail('NOT_FOUND');
+      if (ses!.status !== 'paid') fail('NOT_PAID_YET');
+      const old = db.ratings.find((x) => x.session_id === ses!.id && x.device_user_id === u!.id);
+      if (old) Object.assign(old, { stars, comment });
+      else
+        db.ratings.push({
+          id: uuid(),
+          restaurant_id: ses!.restaurant_id,
+          session_id: ses!.id,
+          device_user_id: u!.id,
+          stars,
+          comment,
+          created_at: now(),
+        });
+      return { stars, comment };
+    },
+    owner_service_request: (u, a) =>
+      once(u, a, () => {
+        if (!['accept', 'done'].includes(a.p_action as string)) fail('INPUT_INVALID');
+        const req = db.service_requests.find((x) => x.id === a.p_request_id);
+        const s = staffOf(u);
+        if (!req || !s || s.restaurant_id !== req.restaurant_id) fail('NOT_ALLOWED');
+        if (['open', 'accepted'].includes(req!.status as string)) {
+          if (a.p_action === 'accept' && req!.status === 'open')
+            Object.assign(req!, { status: 'accepted', accepted_at: now() });
+          else if (a.p_action === 'done')
+            Object.assign(req!, {
+              status: 'done',
+              done_at: now(),
+              accepted_at: req!.accepted_at ?? now(),
+            });
+          broadcast(req!.restaurant_id, null);
+        }
+        return { request: callJson(req!), status: req!.status };
+      }),
+    owner_ratings: (u) => {
+      const s = staffOf(u);
+      if (!s || s.role !== 'owner') fail('NOT_ALLOWED');
+      const rows = db.ratings.filter((x) => x.restaurant_id === s!.restaurant_id);
+      return {
+        count: rows.length,
+        average: rows.length
+          ? Math.round((rows.reduce((n, x) => n + Number(x.stars), 0) / rows.length) * 100) / 100
+          : 0,
+        spread: [1, 2, 3, 4, 5].map((n) => rows.filter((x) => x.stars === n).length),
+        recent: rows
+          .slice()
+          .reverse()
+          .slice(0, 8)
+          .map((x) => {
+            const ses = db.table_sessions.find((y) => y.id === x.session_id)!;
+            return {
+              stars: x.stars,
+              comment: x.comment,
+              table_number: db.tables.find((y) => y.id === ses.table_id)!.number,
+              created_at: x.created_at,
+            };
+          }),
       };
     },
     customer_cancel_pending_order: (u, a) => {
@@ -842,6 +989,20 @@ export async function mockSupabase(page: Page, db: MockDb = seedDb()): Promise<M
                     ).length,
                   }
                 : null,
+            };
+          }),
+        calls: db.service_requests
+          .filter(
+            (x) => x.restaurant_id === rid && ['open', 'accepted'].includes(x.status as string),
+          )
+          .sort((x, y) => T(x.created_at) - T(y.created_at))
+          .map((x) => {
+            const tbl = db.tables.find((y) => y.id === x.table_id)!;
+            return {
+              ...callJson(x),
+              table_id: tbl.id,
+              table_number: tbl.number,
+              table_label: tbl.label,
             };
           }),
         pending: db.orders
@@ -1239,7 +1400,19 @@ export async function mockSupabase(page: Page, db: MockDb = seedDb()): Promise<M
         hourly: [...hours.entries()]
           .map(([hour, orders]) => ({ hour, orders }))
           .sort((x, y) => x.hour - y.hour),
-        daily: [],
+        daily: [
+          ...paid
+            .reduce((m, p) => {
+              const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(
+                new Date((p.closed_at ?? p.paid_at) as string),
+              );
+              const c = m.get(day) ?? { day, sales: 0, bills: 0 };
+              c.sales += Number(p.grand_total);
+              c.bills += 1;
+              return m.set(day, c);
+            }, new Map<string, { day: string; sales: number; bills: number }>())
+            .values(),
+        ],
       };
     },
   };

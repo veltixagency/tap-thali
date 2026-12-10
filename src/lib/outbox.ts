@@ -17,7 +17,8 @@ export type OutboxKind =
   | 'mark_paid'
   | 'undo_payment'
   | 'close_unpaid'
-  | 'reopen_bill';
+  | 'reopen_bill'
+  | 'service_request';
 
 export interface OutboxAction {
   id: string; // client_action_id (uuid)

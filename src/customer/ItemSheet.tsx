@@ -77,15 +77,15 @@ export function ItemSheet({
             alt=""
             width={480}
             height={270}
-            className="aspect-video w-full rounded-2xl bg-surface-2 object-cover"
+            className="aspect-video w-full rounded-2xl bg-surface-2 object-cover shadow-card"
           />
         )}
-        <div className="flex items-start gap-2">
+        <div className="flex items-start gap-3 rounded-2xl bg-primary-soft/70 p-3">
           <span className="mt-1">
             <VegMark veg={item.is_veg} />
           </span>
           <div>
-            <p className="text-lg font-bold">{formatRupees(item.price)}</p>
+            <p className="text-xl font-extrabold text-accent-text">{formatRupees(item.price)}</p>
             {item.description && <p className="text-base text-muted">{item.description}</p>}
           </div>
         </div>
@@ -95,7 +95,7 @@ export function ItemSheet({
           return (
             <fieldset key={g.id} className="flex flex-col gap-2">
               <legend className="mb-1 flex w-full flex-col">
-                <span className="text-base font-bold text-ink">{g.name}</span>
+                <span className="text-base font-extrabold text-ink">{g.name}</span>
                 <span className={`text-sm ${invalid ? 'font-bold text-danger' : 'text-muted'}`}>
                   {groupHint(g.min_select, g.max_select)}
                 </span>
@@ -105,8 +105,10 @@ export function ItemSheet({
                 return (
                   <label
                     key={o.id}
-                    className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border-2 px-4 ${
-                      on ? 'border-accent-ui bg-primary-soft' : 'border-line bg-surface'
+                    className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-2xl border-2 px-4 transition ${
+                      on
+                        ? 'border-accent-ui bg-primary-soft shadow-[0_8px_18px_-12px_rgb(255_159_10/0.9)]'
+                        : 'border-line bg-surface'
                     } ${o.is_available ? '' : 'cursor-not-allowed opacity-50'}`}
                   >
                     <input

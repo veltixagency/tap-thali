@@ -1,0 +1,1 @@
+select email, email_confirmed_at from auth.users;

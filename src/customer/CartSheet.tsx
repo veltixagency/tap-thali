@@ -45,16 +45,26 @@ export function CartSheet({
         <p className="py-6 text-center text-base text-muted">{t.cartEmpty}</p>
       ) : (
         <div className="flex flex-col gap-5">
-          <ul className="flex flex-col divide-y divide-line">
+          <ul className="flex flex-col gap-2">
             {lines.map((l) => (
-              <li key={l.key} className="flex items-center gap-3 py-3">
-                <VegMark veg={l.isVeg} />
+              <li
+                key={l.key}
+                className="flex items-center gap-3 rounded-2xl border border-line/70 bg-surface p-3 shadow-sm"
+              >
+                <span
+                  aria-hidden
+                  className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl ${l.isVeg ? 'bg-success-soft' : 'bg-danger-soft'}`}
+                >
+                  <VegMark veg={l.isVeg} />
+                </span>
                 <div className="min-w-0 flex-1">
-                  <p className="text-base font-bold">{l.name}</p>
+                  <p className="text-base font-extrabold leading-snug">{l.name}</p>
                   {l.options.length > 0 && (
                     <p className="text-sm text-muted">{l.options.map((o) => o.name).join(', ')}</p>
                   )}
-                  <p className="text-sm font-bold text-ink-2">{formatRupees(lineTotal(l))}</p>
+                  <p className="text-sm font-extrabold text-accent-text">
+                    {formatRupees(lineTotal(l))}
+                  </p>
                 </div>
                 <Stepper
                   value={l.qty}
@@ -66,9 +76,11 @@ export function CartSheet({
               </li>
             ))}
           </ul>
-          <div className="flex items-center justify-between rounded-2xl bg-surface-2 px-4 py-3">
-            <span className="text-base font-bold">{t.totalApprox}</span>
-            <span className="text-lg font-extrabold">{formatRupees(total)}</span>
+          <div className="owner-hero relative flex items-center justify-between overflow-hidden rounded-2xl px-4 py-3.5">
+            <span className="text-base font-extrabold text-[#1b1b23]">{t.totalApprox}</span>
+            <span className="text-xl font-extrabold tabular-nums text-[#1b1b23]">
+              {formatRupees(total)}
+            </span>
           </div>
           {taxPercent > 0 && <p className="-mt-3 text-sm text-muted">{t.taxNote}</p>}
           <Input

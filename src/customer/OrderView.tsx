@@ -1,9 +1,12 @@
+import { useState } from 'react';
 import { upiLink } from '../lib/billing';
 import type { CartLine } from '../lib/cart';
 import type { Bill, BillRound } from '../lib/customer';
 import { formatRupees } from '../lib/format';
+import { downloadReceipt, type ReceiptRestaurant } from '../lib/receipt';
 import { t } from '../lib/strings';
-import { Badge, Button, Spinner } from '../ui';
+import { Badge, Button } from '../ui';
+import { RateCard } from './RateCard';
 
 const ROUND_TEXT: Record<BillRound['status'], string> = {
   pending: t.orderWaiting,
@@ -45,7 +48,7 @@ export function BillTotals({ bill }: { bill: Bill }) {
       )}
       {bill.tax_total > 0 && <Row label={t.tax} value={formatRupees(bill.tax_total)} />}
       {bill.round_off !== 0 && <Row label={t.roundOff} value={formatRupees(bill.round_off)} />}
-      <div className="my-1 border-t border-line" />
+      <div className="my-1.5 border-t-2 border-dashed border-line" />
       <Row label={t.grandTotal} value={formatRupees(bill.grand_total)} strong />
     </div>
   );
@@ -54,11 +57,17 @@ export function BillTotals({ bill }: { bill: Bill }) {
 /** Compact list of rounds: one card, rounds separated by thin lines. */
 function Rounds({ rounds }: { rounds: BillRound[] }) {
   return (
-    <ul className="divide-y divide-line rounded-3xl bg-surface px-4 shadow-card">
+    <ul className="guest-up divide-y divide-dashed divide-line rounded-3xl border border-line/70 bg-surface px-4 shadow-card">
       {rounds.map((r) => (
         <li key={r.id} className="py-3">
           <div className="mb-1 flex items-center justify-between gap-2">
-            <p className="text-[15px] font-extrabold">
+            <p className="inline-flex items-center gap-2 text-[15px] font-extrabold">
+              <span
+                aria-hidden
+                className="grid h-6 w-6 place-items-center rounded-lg bg-primary-soft text-xs text-accent-text"
+              >
+                {r.round_no}
+              </span>
               {t.round} {r.round_no}
               {!r.is_mine && (
                 <span className="ml-2 text-sm font-medium text-muted">{t.others}</span>
@@ -101,17 +110,117 @@ function Rounds({ rounds }: { rounds: BillRound[] }) {
   );
 }
 
+/** Four-step tracker: Sent → Accepted → Bill → Paid. */
+function Progress({ step }: { step: number }) {
+  const steps = [t.stepSent, t.stepAccepted, t.stepBill, t.stepPaid];
+  return (
+    <ol aria-label={t.orderProgress} className="flex items-start">
+      {steps.map((label, i) => {
+        const done = i < step;
+        const now = i === step;
+        return (
+          <li key={label} className="relative flex flex-1 flex-col items-center gap-1">
+            {i > 0 && (
+              <span
+                aria-hidden
+                className="absolute right-1/2 top-3.5 h-1 w-full -translate-x-3.5 overflow-hidden rounded-full bg-line"
+              >
+                <span
+                  className="block h-full rounded-full bg-[#ffb21e] transition-[width] duration-700 ease-out"
+                  style={{ width: i <= step ? '100%' : '0%' }}
+                />
+              </span>
+            )}
+            <span
+              className={`relative z-10 grid h-8 w-8 place-items-center rounded-full text-xs font-extrabold transition ${
+                done
+                  ? 'bg-[#ffb21e] text-[#1b1b23]'
+                  : now
+                    ? 'bg-[#1b1b23] text-white ring-4 ring-[#ffb21e]/40'
+                    : 'bg-surface-2 text-muted'
+              }`}
+            >
+              {done ? '✓' : i + 1}
+            </span>
+            <span
+              className={`text-[11px] font-bold ${done || now ? 'text-ink' : 'text-muted'}`}
+              aria-current={now ? 'step' : undefined}
+            >
+              {label}
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/** Round icon for the status card: pulsing for waiting, a drawn tick when accepted. */
+function StatusIcon({ tone }: { tone: 'wait' | 'ok' | 'off' }) {
+  if (tone === 'wait')
+    return (
+      <span aria-hidden className="relative grid h-14 w-14 shrink-0 place-items-center">
+        <span className="guest-ring absolute inset-0 rounded-full bg-[#ffb21e]" />
+        <span className="relative grid h-14 w-14 place-items-center rounded-full bg-[#ffb21e] text-[#1b1b23]">
+          <svg
+            viewBox="0 0 24 24"
+            className="h-7 w-7"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+          >
+            <path d="M3 18h18M5 18a7 7 0 0 1 14 0M12 9V7M10.5 7h3" />
+          </svg>
+        </span>
+      </span>
+    );
+  if (tone === 'ok')
+    return (
+      <span
+        aria-hidden
+        className="guest-pop grid h-14 w-14 shrink-0 place-items-center rounded-full bg-success text-white shadow-[0_10px_24px_-10px_rgb(30_122_68/0.9)]"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          className="h-7 w-7"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="3"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M5 12.5l4.5 4.5L19 7.5" />
+        </svg>
+      </span>
+    );
+  return (
+    <span
+      aria-hidden
+      className="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-surface-2 text-2xl text-muted"
+    >
+      !
+    </span>
+  );
+}
+
 /** "Your order" screen: queued / waiting / accepted rounds, the bill, request bill, UPI, Paid. */
 export function OrderView({
   bill,
+  restaurant,
   queued,
   onAddMore,
   onCancel,
   onRequestBill,
   cancelling,
   requesting,
+  myRating = null,
+  onRated,
 }: {
+  myRating?: { stars: number; comment: string | null } | null;
+  onRated?: () => void;
   bill: Bill | null;
+  restaurant: ReceiptRestaurant;
   queued: CartLine[] | null;
   onAddMore: () => void;
   onCancel: (orderId: string) => void;
@@ -130,22 +239,53 @@ export function OrderView({
       <div className="flex flex-col gap-3">
         <div
           role="status"
-          className={`flex flex-col items-center gap-1 rounded-3xl p-5 text-center ${bill.status === 'paid' ? 'bg-success-soft' : 'bg-surface-2'}`}
+          className={`guest-up relative flex flex-col items-center gap-1 overflow-hidden rounded-[1.75rem] p-6 text-center ${bill.status === 'paid' ? 'bg-linear-to-b from-success-soft to-surface' : 'bg-surface-2'}`}
         >
           {bill.status === 'paid' && (
-            <span
-              aria-hidden
-              className="grid h-12 w-12 place-items-center rounded-full bg-success text-2xl text-white"
-            >
-              ✓
-            </span>
+            <>
+              {/* confetti dots (decoration) */}
+              <svg
+                aria-hidden
+                viewBox="0 0 300 120"
+                className="pointer-events-none absolute inset-x-0 top-0 h-28 w-full"
+              >
+                {[
+                  [30, 20, '#ffb21e'],
+                  [70, 60, '#f25c54'],
+                  [110, 18, '#1c64b5'],
+                  [190, 24, '#ffb21e'],
+                  [235, 62, '#1e7a44'],
+                  [270, 20, '#f25c54'],
+                  [150, 70, '#ffd36e'],
+                ].map(([x, y, c]) => (
+                  <rect
+                    key={`${x}`}
+                    x={Number(x)}
+                    y={Number(y)}
+                    width="8"
+                    height="4"
+                    rx="2"
+                    fill={String(c)}
+                    transform={`rotate(${Number(x) % 60} ${x} ${y})`}
+                  />
+                ))}
+              </svg>
+              <span className="mb-1">
+                <StatusIcon tone="ok" />
+              </span>
+            </>
           )}
           <p className="text-xl font-extrabold" data-testid="order-status">
             {bill.status === 'paid' ? t.paidThanks : t.closedUnpaidTitle}
           </p>
           {bill.status === 'paid' && <p className="text-[15px] text-muted">{t.paidBody}</p>}
+          {bill.status === 'paid' && <ReceiptLink bill={bill} restaurant={restaurant} />}
         </div>
-        <div className="rounded-3xl bg-surface p-4 shadow-card">
+        {bill.status === 'paid' && (
+          <RateCard sessionId={bill.id} mine={myRating} onSaved={() => onRated?.()} />
+        )}
+        <Progress step={bill.status === 'paid' ? 4 : 3} />
+        <div className="guest-up rounded-3xl border border-line/70 bg-surface p-4 shadow-card">
           <p className="mb-2 font-extrabold">
             {t.billNo} #{bill.bill_no} · {t.table} {bill.table_number}
           </p>
@@ -162,27 +302,44 @@ export function OrderView({
   return (
     <div className="flex flex-col gap-3">
       {queued && (
-        <div role="status" className="rounded-3xl bg-warning-soft p-4">
+        <div
+          role="status"
+          className="guest-up rounded-[1.75rem] border border-warning/30 bg-warning-soft p-4"
+        >
           <p className="text-lg font-extrabold text-warning">{t.queuedTitle}</p>
           <p className="text-[15px] text-ink">{t.queuedBody}</p>
           <p className="mt-1 text-[15px]">{queued.map((l) => `${l.qty} × ${l.name}`).join(', ')}</p>
         </div>
       )}
 
+      <Progress
+        step={
+          queued ? 0 : bill?.status === 'bill_requested' ? 3 : hasAccepted ? 2 : latestMine ? 1 : 0
+        }
+      />
+
       {latestMine && !queued && (
         <div
           role="status"
           aria-live="polite"
-          className={`flex flex-col gap-2 rounded-3xl p-4 ${
+          className={`guest-up flex flex-col gap-3 rounded-[1.75rem] border p-4 shadow-card ${
             latestMine.status === 'accepted'
-              ? 'bg-success-soft'
+              ? 'border-success/30 bg-linear-to-br from-success-soft to-surface'
               : latestMine.status === 'pending'
-                ? 'bg-primary-soft'
-                : 'bg-surface-2'
+                ? 'border-[#ffb21e]/50 bg-linear-to-br from-primary-soft to-surface'
+                : 'border-line bg-surface-2'
           }`}
         >
           <div className="flex items-center gap-3">
-            {latestMine.status === 'pending' && <Spinner size={24} label="" />}
+            <StatusIcon
+              tone={
+                latestMine.status === 'pending'
+                  ? 'wait'
+                  : latestMine.status === 'accepted'
+                    ? 'ok'
+                    : 'off'
+              }
+            />
             <p className="text-lg font-extrabold leading-tight" data-testid="order-status">
               {ROUND_TEXT[latestMine.status]}
             </p>
@@ -205,8 +362,12 @@ export function OrderView({
       {rounds.length > 0 && <Rounds rounds={rounds} />}
 
       {bill && hasAccepted && (
-        <div className="rounded-3xl bg-surface p-4 shadow-card">
-          <h2 className="mb-2 font-extrabold">
+        <div className="guest-up relative overflow-hidden rounded-3xl border border-line/70 bg-surface p-4 shadow-card">
+          <span
+            aria-hidden
+            className="absolute inset-x-0 top-0 h-1.5 bg-linear-to-r from-[#ffc547] via-[#ff9f0a] to-[#f25c54]"
+          />
+          <h2 className="mb-2 mt-1 font-extrabold">
             {t.yourBill} · {t.billNo} #{bill.bill_no}
           </h2>
           <BillTotals bill={bill} />
@@ -223,8 +384,14 @@ export function OrderView({
                     bill.upi.amount,
                     bill.upi.note,
                   )}
-                  className="inline-flex min-h-12 items-center justify-center rounded-xl bg-primary px-5 text-[15px] font-extrabold uppercase tracking-wide text-on-primary"
+                  className="inline-flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-[#1b1b23] px-5 text-[15px] font-extrabold text-white shadow-[0_14px_30px_-12px_rgb(27_27_35/0.7)] transition active:scale-[0.98]"
                 >
+                  <span
+                    aria-hidden
+                    className="rounded-md bg-[#ffb21e] px-1.5 py-0.5 text-[11px] font-extrabold text-[#1b1b23]"
+                  >
+                    UPI
+                  </span>
                   {t.payViaUpi} · {formatRupees(bill.upi.amount)}
                 </a>
               )}
@@ -251,5 +418,38 @@ export function OrderView({
         {t.addMore}
       </Button>
     </div>
+  );
+}
+
+/** Small text link under "Paid, thank you!" that downloads the receipt image. */
+function ReceiptLink({ bill, restaurant }: { bill: Bill; restaurant: ReceiptRestaurant }) {
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          setFailed(false);
+          try {
+            await downloadReceipt(bill, restaurant);
+          } catch {
+            setFailed(true);
+          } finally {
+            setBusy(false);
+          }
+        }}
+        className="mt-1 min-h-11 px-2 text-sm font-bold text-accent-text underline underline-offset-4 disabled:no-underline disabled:opacity-70"
+      >
+        {busy ? t.preparingReceipt : t.downloadReceipt}
+      </button>
+      {failed && (
+        <p role="alert" className="text-sm text-danger">
+          {t.receiptFailed}
+        </p>
+      )}
+    </>
   );
 }

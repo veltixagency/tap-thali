@@ -130,6 +130,14 @@ export async function fetchOwnerBill(sessionId: string): Promise<OwnerBill> {
 }
 export const fetchHistory = (from: string, to: string, table: number | null) =>
   rpc<HistoryRow[]>('owner_history', { p_from: from, p_to: to, p_table_number: table });
+export interface RatingsReport {
+  count: number;
+  average: number;
+  spread: number[]; // how many 1★ … 5★
+  recent: { stars: number; comment: string | null; table_number: number; created_at: string }[];
+}
+export const fetchRatings = (from: string, to: string) =>
+  rpc<RatingsReport>('owner_ratings', { p_from: from, p_to: to });
 export const fetchAnalytics = (from: string, to: string) =>
   rpc<Analytics>('owner_analytics', { p_from: from, p_to: to });
 

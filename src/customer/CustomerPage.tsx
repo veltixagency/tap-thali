@@ -13,7 +13,10 @@ import {
 } from '../lib/cart';
 import {
   cachedTable,
+  callStaff,
+  cancelCall,
   cancelOrder,
+  type CallKind,
   fetchMySession,
   fetchTable,
   listenToBill,
@@ -30,6 +33,7 @@ import { t } from '../lib/strings';
 import { Button, EmptyState, IconBack, Skeleton } from '../ui';
 import { CartSheet } from './CartSheet';
 import { ItemSheet } from './ItemSheet';
+import { CallButton, CallSheet, CallStatus } from './CallStaff';
 import { MenuList } from './MenuList';
 import { OrderView } from './OrderView';
 
@@ -46,6 +50,7 @@ interface QueuedOrder {
 
 const POLL_MS = 15_000;
 const RETRY_MS = 8_000;
+const CALL_POLL_MS = 5_000;
 
 export function CustomerPage() {
   const token = useParams().qrToken ?? '';
@@ -72,10 +77,24 @@ export function CustomerPage() {
   const [cancelling, setCancelling] = useState(false);
   const [requesting, setRequesting] = useState(false);
   const sendingRef = useRef(false);
+  const [callOpen, setCallOpen] = useState(false);
+  const [calling, setCalling] = useState(false);
+  const [callError, setCallError] = useState<string | null>(null);
+  const [callCancelling, setCallCancelling] = useState(false);
+
+  // warm guest theme on <html> while this page is open (same palette as the owner app)
+  useEffect(() => {
+    const html = document.documentElement;
+    html.classList.add('theme-guest');
+    return () => html.classList.remove('theme-guest');
+  }, []);
 
   // keep the cart on the phone
   useEffect(() => writeJson(cartKey, cart.length ? cart : null), [cart, cartKey]);
   useEffect(() => writeJson(queueKey, queued), [queued, queueKey]);
+
+  // a call to staff is on its way: check every few seconds (the phone has no live channel for it)
+  const callLive = mine?.call?.status === 'open' || mine?.call?.status === 'accepted';
 
   // ---------- menu (cached first, then fresh) ----------
   const loadTable = useCallback(async () => {
@@ -125,7 +144,7 @@ export function CustomerPage() {
       void loadTable();
       void loadMine();
     };
-    const timer = window.setInterval(refresh, POLL_MS);
+    const timer = window.setInterval(refresh, callLive ? CALL_POLL_MS : POLL_MS);
     document.addEventListener('visibilitychange', refresh);
     window.addEventListener('online', back);
     return () => {
@@ -133,7 +152,7 @@ export function CustomerPage() {
       document.removeEventListener('visibilitychange', refresh);
       window.removeEventListener('online', back);
     };
-  }, [loadMine, loadTable]);
+  }, [loadMine, loadTable, callLive]);
 
   // live pings for this bill
   const sessionId = mine?.session?.id;
@@ -226,6 +245,34 @@ export function CustomerPage() {
     }
   };
 
+  const doCall = async (kind: CallKind, callNote: string) => {
+    setCalling(true);
+    setCallError(null);
+    try {
+      const r = await callStaff(token, kind, callNote);
+      setMine((m) => (m ? { ...m, call: r.request } : m));
+      setCallOpen(false);
+      void loadMine();
+    } catch (e) {
+      setCallError(friendlyError(e));
+    } finally {
+      setCalling(false);
+    }
+  };
+
+  const doCancelCall = async (id: string) => {
+    setCallCancelling(true);
+    try {
+      await cancelCall(id);
+      setMine((m) => (m ? { ...m, call: null } : m));
+      void loadMine();
+    } catch (e) {
+      setCallError(friendlyError(e));
+    } finally {
+      setCallCancelling(false);
+    }
+  };
+
   const doCancel = async (orderId: string) => {
     setCancelling(true);
     try {
@@ -312,7 +359,25 @@ export function CustomerPage() {
         </div>
       )}
 
-      <Header info={info} />
+      <Header
+        info={info}
+        action={
+          <CallButton
+            disabled={!online || mine?.call?.status === 'open' || mine?.call?.status === 'accepted'}
+            onClick={() => {
+              setCallError(null);
+              setCallOpen(true);
+            }}
+          />
+        }
+      />
+      {mine?.call && mine.call.status !== 'cancelled' && (
+        <CallStatus
+          call={mine.call}
+          cancelling={callCancelling}
+          onCancel={() => void doCancelCall(mine.call!.id)}
+        />
+      )}
 
       {view === 'order' ? (
         <>
@@ -334,12 +399,15 @@ export function CustomerPage() {
           )}
           <OrderView
             bill={bill}
+            restaurant={info.restaurant}
             queued={queued?.lines ?? null}
             cancelling={cancelling}
             requesting={requesting}
             onRequestBill={() => void doRequestBill()}
             onCancel={(id) => void doCancel(id)}
             onAddMore={() => setView('menu')}
+            myRating={mine?.my_rating ?? null}
+            onRated={() => void loadMine()}
           />
         </>
       ) : (
@@ -354,10 +422,16 @@ export function CustomerPage() {
             <button
               type="button"
               onClick={() => setView('order')}
-              className="flex min-h-12 items-center justify-between rounded-2xl bg-navy px-4 text-left font-bold text-on-navy"
+              className="guest-up flex min-h-14 items-center gap-3 rounded-2xl bg-[#1b1b23] px-4 text-left font-bold text-white shadow-card"
             >
-              <span>{queued ? t.queuedTitle : t.yourOrder}</span>
-              <span aria-hidden>›</span>
+              <span aria-hidden className="relative grid h-8 w-8 place-items-center">
+                <span className="guest-ring absolute inset-0 rounded-full bg-[#ffb21e]" />
+                <span className="relative h-3 w-3 rounded-full bg-[#ffb21e]" />
+              </span>
+              <span className="flex-1">{queued ? t.queuedTitle : t.yourOrder}</span>
+              <span aria-hidden className="text-xl text-[#ffb21e]">
+                ›
+              </span>
             </button>
           )}
           <MenuList
@@ -384,16 +458,31 @@ export function CustomerPage() {
       )}
 
       {view === 'menu' && count > 0 && canOrder && (
-        <div className="fixed inset-x-0 bottom-0 z-30 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <div className="guest-up fixed inset-x-0 bottom-0 z-30 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <button
             type="button"
             onClick={() => setCartOpen(true)}
-            className="mx-auto flex min-h-14 w-full max-w-md items-center justify-between rounded-2xl bg-navy px-5 text-on-navy shadow-card"
+            className="mx-auto flex min-h-16 w-full max-w-md items-center gap-3 rounded-[1.25rem] bg-[#1b1b23] py-2 pl-2 pr-4 text-white shadow-[0_18px_40px_-12px_rgb(27_27_35/0.6)] transition active:scale-[0.98]"
           >
-            <span className="text-base font-bold">
-              {count} {count === 1 ? t.itemCount : t.itemsCount} · {formatRupees(cartTotal(cart))}
+            <span
+              key={count}
+              aria-hidden
+              className="guest-pop grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-[#ffb21e] text-lg font-extrabold text-[#1b1b23]"
+            >
+              {count}
             </span>
-            <span className="text-sm font-extrabold uppercase tracking-wide">{t.viewCart}</span>
+            <span className="flex min-w-0 flex-1 flex-col text-left">
+              <span className="text-base font-extrabold">
+                {count} {count === 1 ? t.itemCount : t.itemsCount} · {formatRupees(cartTotal(cart))}
+              </span>
+              <span className="text-xs font-medium text-white/65">{t.taxNoteShort}</span>
+            </span>
+            <span className="inline-flex items-center gap-1 text-sm font-extrabold text-[#ffb21e]">
+              {t.viewCart}
+              <span aria-hidden className="text-lg">
+                →
+              </span>
+            </span>
           </button>
         </div>
       )}
@@ -406,6 +495,14 @@ export function CustomerPage() {
             setCart((c) => addLine(c, line));
             setOpenItem(null);
           }}
+        />
+      )}
+      {callOpen && (
+        <CallSheet
+          sending={calling}
+          error={callError}
+          onClose={() => setCallOpen(false)}
+          onSend={(kind, callNote) => void doCall(kind, callNote)}
         />
       )}
       {cartOpen && (
@@ -429,39 +526,99 @@ export function CustomerPage() {
 
 function Shell({ children }: { children: ReactNode }) {
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-3 px-3 pb-24 pt-3">
+    <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-3 px-3 pb-28 pt-3">
       {children}
     </main>
   );
 }
 
-function Header({ info }: { info: TableInfo }) {
+function greeting(): string {
+  const h = Number(
+    new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Kolkata',
+      hour: '2-digit',
+      hourCycle: 'h23',
+    }).format(new Date()),
+  );
+  return h < 12 ? t.guestMorning : h < 17 ? t.guestAfternoon : t.guestEvening;
+}
+
+/** Warm hero: logo, restaurant name, table pill, a greeting and a small floating dish drawing. */
+function Header({ info, action }: { info: TableInfo; action?: ReactNode }) {
   return (
-    <header className="flex items-center gap-3 rounded-3xl bg-navy px-4 py-3 text-on-navy">
-      {info.restaurant.logo_url ? (
-        <img
-          src={info.restaurant.logo_url}
-          alt=""
-          width={40}
-          height={40}
-          className="h-10 w-10 rounded-full bg-white object-cover"
-        />
-      ) : (
-        <span
-          aria-hidden
-          className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-lg font-extrabold text-white"
-          style={{ backgroundColor: info.restaurant.brand_color }}
-        >
-          {info.restaurant.name.slice(0, 1)}
-        </span>
-      )}
-      <div className="min-w-0">
-        <h1 className="truncate text-lg font-extrabold leading-tight">{info.restaurant.name}</h1>
-        <p className="text-xs font-bold uppercase tracking-[0.08em] text-accent">
-          {t.tableNo} {info.table.number}
-          {info.table.label ? ` · ${info.table.label}` : ''}
-        </p>
+    <header className="owner-hero guest-up relative overflow-hidden rounded-[1.75rem] px-4 pb-4 pt-4 shadow-card">
+      <span
+        aria-hidden
+        className="pointer-events-none absolute -left-10 -top-12 h-32 w-32 rounded-full border-[14px] border-white/25"
+      />
+      <HeroDish />
+      <div className="relative flex items-center gap-3 pr-24">
+        {info.restaurant.logo_url ? (
+          <img
+            src={info.restaurant.logo_url}
+            alt=""
+            width={48}
+            height={48}
+            className="h-12 w-12 shrink-0 rounded-2xl bg-white object-cover shadow-md ring-2 ring-white"
+          />
+        ) : (
+          <span
+            aria-hidden
+            className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl text-xl font-extrabold text-white shadow-md ring-2 ring-white"
+            style={{ backgroundColor: info.restaurant.brand_color }}
+          >
+            {info.restaurant.name.slice(0, 1)}
+          </span>
+        )}
+        <div className="min-w-0">
+          <h1 className="truncate text-xl font-extrabold leading-tight text-[#1b1b23]">
+            {info.restaurant.name}
+          </h1>
+          <p className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-[#1b1b23] px-2.5 py-0.5 text-xs font-extrabold text-white">
+            <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-[#ffb21e]" />
+            <span>
+              {t.tableNo} {info.table.number}
+            </span>
+            {info.table.label && (
+              <span className="font-medium text-white/70">· {info.table.label}</span>
+            )}
+          </p>
+        </div>
       </div>
+      <p className="relative mt-3 pr-24 text-sm font-semibold leading-snug text-[#1b1b23]/85">
+        <span className="font-extrabold text-[#1b1b23]">{greeting()}!</span> {t.guestHero}
+      </p>
+      {action}
     </header>
+  );
+}
+
+/** Decorative bowl with steam, gently floating. */
+function HeroDish() {
+  return (
+    <svg
+      aria-hidden
+      viewBox="0 0 120 110"
+      className="guest-float pointer-events-none absolute -right-1 bottom-1 h-28 w-auto"
+    >
+      <ellipse cx="60" cy="100" rx="44" ry="6" fill="#1b1b23" opacity="0.12" />
+      <path d="M14 58h92a46 36 0 0 1-92 0z" fill="#fff" stroke="#1b1b23" strokeWidth="2.5" />
+      <ellipse cx="60" cy="58" rx="46" ry="9" fill="#f25c54" stroke="#1b1b23" strokeWidth="2.5" />
+      <path
+        d="M42 55l6 4M62 52l-3 6M76 56l6-2"
+        stroke="#4caf50"
+        strokeWidth="3.5"
+        strokeLinecap="round"
+      />
+      <path
+        d="M46 40c-5-6 5-10 0-18M62 38c-5-6 5-10 0-18M78 40c-5-6 5-10 0-18"
+        stroke="#fff"
+        strokeWidth="3.5"
+        strokeLinecap="round"
+        fill="none"
+      />
+      <path d="M100 14l2.5 6.5 6.5 2.5-6.5 2.5-2.5 6.5-2.5-6.5-6.5-2.5 6.5-2.5z" fill="#fff" />
+      <path d="M16 20l2 5 5 2-5 2-2 5-2-5-5-2 5-2z" fill="#fff" />
+    </svg>
   );
 }

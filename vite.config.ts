@@ -38,7 +38,20 @@ export default defineConfig({
       },
     }),
   ],
-  server: { host: true },
+  server: {
+    host: true,
+    // Local testing on a phone: the phone opens http://<laptop-ip>:5173 and reaches the
+    // local Supabase THROUGH this dev server, so port 54321 never has to be reachable.
+    // Use VITE_SUPABASE_URL=http://<laptop-ip>:5173/sb in .env for that. (Dev server only.)
+    proxy: {
+      '/sb': {
+        target: 'http://127.0.0.1:54321',
+        changeOrigin: true,
+        ws: true,
+        rewrite: (path) => path.replace(/^\/sb/, ''),
+      },
+    },
+  },
   test: {
     environment: 'jsdom',
     include: ['src/**/*.test.{ts,tsx}', 'supabase/functions/**/*.test.ts'],
