@@ -4,8 +4,9 @@ import { RequireLogin } from './OwnerLayout';
 
 export { LoginPage } from './LoginPage';
 export { OwnerLayout } from './OwnerLayout';
-export { LaterPage } from './PlaceholderPage';
 export { LivePage } from './LivePage';
+export { HistoryPage } from './HistoryPage';
+export { AnalyticsPage } from './AnalyticsPage';
 export { MenuPage } from './MenuPage';
 export { TablesPage } from './TablesPage';
 export { PrintQrPage } from './PrintQrPage';

@@ -7,7 +7,17 @@
  */
 import { isNetworkError } from './net';
 
-export type OutboxKind = 'decide_order' | 'block_device' | 'set_table_open';
+export type OutboxKind =
+  | 'decide_order'
+  | 'block_device'
+  | 'set_table_open'
+  | 'mark_item'
+  | 'add_discount'
+  | 'remove_discount'
+  | 'mark_paid'
+  | 'undo_payment'
+  | 'close_unpaid'
+  | 'reopen_bill';
 
 export interface OutboxAction {
   id: string; // client_action_id (uuid)

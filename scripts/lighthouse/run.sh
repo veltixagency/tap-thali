@@ -5,7 +5,7 @@ cd "$(dirname "$0")/../.."
 VITE_SUPABASE_URL=http://localhost:54400 VITE_SUPABASE_ANON_KEY=lighthouse-placeholder-anon-key npx vite build --outDir dist-lh >/dev/null
 node scripts/lighthouse/mock-api.mjs & API=$!
 npx vite preview --outDir dist-lh --port 4180 --strictPort >/dev/null & WEB=$!
-trap 'kill $API $WEB 2>/dev/null; rm -rf dist-lh' EXIT
+trap 'kill $API $WEB 2>/dev/null; pkill -f "vite preview --outDir dist-lh" 2>/dev/null; pkill -f "lighthouse/mock-api.mjs" 2>/dev/null; rm -rf dist-lh' EXIT
 sleep 3
 CHROME_PATH="${CHROME_PATH:-$(command -v google-chrome || command -v chromium || true)}" \
   npx -y lighthouse@12 http://localhost:4180/t/demo-spice-garden-table-01 \

@@ -19,6 +19,7 @@ import {
   listenToBill,
   maybeLocation,
   placeOrder,
+  requestBill,
   type MySession,
   type TableInfo,
 } from '../lib/customer';
@@ -69,6 +70,7 @@ export function CustomerPage() {
   const [orderError, setOrderError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const [requesting, setRequesting] = useState(false);
   const sendingRef = useRef(false);
 
   // keep the cart on the phone
@@ -102,8 +104,7 @@ export function CustomerPage() {
       // Coming back to the page (or a reload) while an order is running: show its status first.
       if (firstSession.current) {
         firstSession.current = false;
-        if (m.session && (m.session.status === 'open' || m.session.status === 'bill_requested'))
-          setView('order');
+        if (m.session) setView('order');
       }
     } catch {
       /* offline or bot check pending: keep what we have, try again later */
@@ -213,6 +214,18 @@ export function CustomerPage() {
     await send(q);
   };
 
+  const doRequestBill = async () => {
+    setRequesting(true);
+    try {
+      await requestBill(token);
+      await loadMine();
+    } catch (e) {
+      setOrderError(friendlyError(e));
+    } finally {
+      setRequesting(false);
+    }
+  };
+
   const doCancel = async (orderId: string) => {
     setCancelling(true);
     try {
@@ -311,10 +324,20 @@ export function CustomerPage() {
             <IconBack size={20} />
             {t.navMenu}
           </button>
+          {orderError && !cartOpen && (
+            <p
+              role="alert"
+              className="rounded-2xl bg-danger-soft p-3 text-[15px] font-bold text-danger"
+            >
+              {orderError}
+            </p>
+          )}
           <OrderView
             bill={bill}
             queued={queued?.lines ?? null}
             cancelling={cancelling}
+            requesting={requesting}
+            onRequestBill={() => void doRequestBill()}
             onCancel={(id) => void doCancel(id)}
             onAddMore={() => setView('menu')}
           />
@@ -406,7 +429,7 @@ export function CustomerPage() {
 
 function Shell({ children }: { children: ReactNode }) {
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-4 px-4 pb-28 pt-4">
+    <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-3 px-3 pb-24 pt-3">
       {children}
     </main>
   );
@@ -414,27 +437,27 @@ function Shell({ children }: { children: ReactNode }) {
 
 function Header({ info }: { info: TableInfo }) {
   return (
-    <header className="flex items-center gap-3 rounded-3xl bg-navy p-4 text-on-navy">
+    <header className="flex items-center gap-3 rounded-3xl bg-navy px-4 py-3 text-on-navy">
       {info.restaurant.logo_url ? (
         <img
           src={info.restaurant.logo_url}
           alt=""
-          width={48}
-          height={48}
-          className="h-12 w-12 rounded-full bg-white object-cover"
+          width={40}
+          height={40}
+          className="h-10 w-10 rounded-full bg-white object-cover"
         />
       ) : (
         <span
           aria-hidden
-          className="grid h-12 w-12 shrink-0 place-items-center rounded-full text-xl font-extrabold text-white"
+          className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-lg font-extrabold text-white"
           style={{ backgroundColor: info.restaurant.brand_color }}
         >
           {info.restaurant.name.slice(0, 1)}
         </span>
       )}
       <div className="min-w-0">
-        <h1 className="truncate text-xl font-extrabold">{info.restaurant.name}</h1>
-        <p className="text-sm font-bold uppercase tracking-[0.08em] text-accent">
+        <h1 className="truncate text-lg font-extrabold leading-tight">{info.restaurant.name}</h1>
+        <p className="text-xs font-bold uppercase tracking-[0.08em] text-accent">
           {t.tableNo} {info.table.number}
           {info.table.label ? ` · ${info.table.label}` : ''}
         </p>

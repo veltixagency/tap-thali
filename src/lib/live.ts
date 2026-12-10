@@ -96,13 +96,11 @@ export function listenToRestaurant(restaurantId: string, onChange: () => void): 
 
 /** Sends one outbox action to the database with its client_action_id. */
 export const sendOutboxAction: OutboxSender = async (a: OutboxAction) => {
-  const fn =
-    a.kind === 'decide_order'
-      ? 'owner_decide_order'
-      : a.kind === 'block_device'
-        ? 'owner_block_device'
-        : 'owner_set_table_open';
-  const { data, error } = await db().rpc(fn, { ...a.args, p_client_action_id: a.id });
+  // every kind maps to the database function owner_<kind>, which accepts p_client_action_id
+  const { data, error } = await db().rpc(`owner_${a.kind}`, {
+    ...a.args,
+    p_client_action_id: a.id,
+  });
   if (error) {
     if (isNetworkError(error)) throw error;
     return { failed: friendlyError(error) };

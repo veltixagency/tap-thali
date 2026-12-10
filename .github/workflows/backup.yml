@@ -1,0 +1,42 @@
+# Nightly encrypted database backup (free: GitHub Actions + private artifacts).
+# Secrets needed (repo → Settings → Secrets → Actions):
+#   SUPABASE_DB_URL     Supabase → Project Settings → Database → Connection string (URI, "Session pooler")
+#   BACKUP_PASSPHRASE   a long random sentence. Keep a copy offline — without it a backup cannot be opened.
+name: backup
+on:
+  schedule:
+    - cron: '30 20 * * *' # 2:00 AM India time
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Install PostgreSQL 16 client
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSLo /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client-16
+      - name: Dump (public + auth schemas), encrypt
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          test -n "$DB_URL" && test -n "$PASSPHRASE"
+          STAMP=$(TZ=Asia/Kolkata date +%Y-%m-%d_%H%M)
+          /usr/lib/postgresql/16/bin/pg_dump "$DB_URL" --format=custom --no-owner --no-privileges \
+            --schema=public --schema=auth --file=db.dump
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$PASSPHRASE" \
+            --symmetric --cipher-algo AES256 --output "backup-$STAMP.dump.gpg" db.dump
+          rm db.dump
+          ls -la backup-*.gpg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: db-backup
+          path: backup-*.dump.gpg
+          retention-days: 30
+          if-no-files-found: error

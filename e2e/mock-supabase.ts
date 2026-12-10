@@ -243,6 +243,8 @@ export function seedDb() {
     order_items: [] as Row[],
     session_devices: [] as Row[],
     blocked_devices: [] as Row[],
+    discounts: [] as Row[],
+    payments: [] as Row[],
     processed_actions: {} as Record<string, { actor: string; result: unknown }>,
     sockets: [] as Sock[],
     /** pages that are "offline" for the fake server (requests fail like a dropped connection) */
@@ -460,12 +462,26 @@ export async function mockSupabase(page: Page, db: MockDb = seedDb()): Promise<M
     const sub = db.order_items
       .filter((i) => accepted.has(i.order_id) && i.status === 'active')
       .reduce((s, i) => s + (i.line_total as number), 0);
-    const tax = Math.round(sub * (r.tax_percent as number)) / 100;
-    const raw = sub + tax;
+    let disc = 0;
+    for (const d of db.discounts.filter((x) => x.session_id === sessionId && !x.removed)) {
+      const base = d.order_item_id
+        ? Number(
+            db.order_items.find((i) => i.id === d.order_item_id && i.status === 'active')
+              ?.line_total ?? 0,
+          )
+        : sub;
+      disc +=
+        d.type === 'flat'
+          ? Math.min(Number(d.value), base)
+          : Math.round(base * Number(d.value)) / 100;
+    }
+    disc = Math.min(disc, sub);
+    const tax = Math.round((sub - disc) * (r.tax_percent as number)) / 100;
+    const raw = sub - disc + tax;
     const grand = Math.round(raw);
     Object.assign(ses, {
       subtotal: sub,
-      discount_total: 0,
+      discount_total: disc,
       tax_total: tax,
       round_off: Math.round((grand - raw) * 100) / 100,
       grand_total: grand,
@@ -551,7 +567,27 @@ export async function mockSupabase(page: Page, db: MockDb = seedDb()): Promise<M
               status: i.status,
             })),
         })),
-      discounts: [],
+      discounts: db.discounts
+        .filter((d) => d.session_id === sessionId && !d.removed)
+        .map((d) => ({
+          id: d.id,
+          type: d.type,
+          value: d.value,
+          order_item_id: d.order_item_id,
+          reason: forStaff ? d.reason : null,
+        })),
+      upi:
+        ['open', 'bill_requested'].includes(ses.status as string) && Number(ses.grand_total) > 0
+          ? (() => {
+              const r = restaurantById(ses.restaurant_id);
+              return {
+                upi_id: r.upi_id,
+                payee_name: r.upi_payee_name,
+                amount: ses.grand_total,
+                note: `Table ${tbl.number} - Bill #${ses.bill_no}`,
+              };
+            })()
+          : null,
     };
   }
 
@@ -909,6 +945,305 @@ export async function mockSupabase(page: Page, db: MockDb = seedDb()): Promise<M
       }),
   };
 
+  // ======================= billing (step 4) =======================
+  const sesById = (id: unknown) => db.table_sessions.find((x) => x.id === id) ?? fail('NOT_FOUND');
+  const needStaff = (
+    u: User | null,
+    rid: unknown,
+    need: 'any' | 'discount' | 'payment' | 'owner',
+  ) => {
+    const s = staffOf(u);
+    if (!s || s.restaurant_id !== rid) fail('NOT_ALLOWED');
+    const owner = s!.role === 'owner';
+    if (
+      (need === 'owner' && !owner) ||
+      (need === 'discount' && !owner && !s!.can_discount) ||
+      (need === 'payment' && !owner && !s!.can_mark_paid)
+    )
+      fail('NOT_ALLOWED');
+  };
+  const isOpenSes = (x: Row) => ['open', 'bill_requested'].includes(x.status as string);
+  const ownerBill = (sid: unknown) => {
+    const ses = sesById(sid);
+    return {
+      ...billJson(sid, null, true),
+      close_note: ses.close_note ?? null,
+      undo_until: ses.status === 'paid' ? new Date(T(ses.paid_at) + 300_000).toISOString() : null,
+      server_time: now(),
+      payments: db.payments.filter((p) => p.session_id === sid),
+    };
+  };
+  const closedSince = (x: Row, from: string, to: string) => {
+    const d = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(
+      new Date(x.closed_at as string),
+    );
+    return d >= from && d <= to;
+  };
+  const billRpcs: Record<string, (u: User | null, args: Row) => unknown> = {
+    customer_request_bill: (u, a) => {
+      const tbl = db.tables.find((x) => x.qr_token === a.p_qr_token);
+      const ses =
+        tbl &&
+        db.table_sessions.find(
+          (x) =>
+            x.table_id === tbl.id &&
+            isOpenSes(x) &&
+            db.session_devices.some((d) => d.session_id === x.id && d.device_user_id === u?.id),
+        );
+      if (!ses) fail('NO_ACTIVE_SESSION');
+      if (db.orders.some((o) => o.session_id === ses!.id && o.status === 'pending'))
+        fail('PENDING_ORDER_EXISTS');
+      if (!db.orders.some((o) => o.session_id === ses!.id && o.status === 'accepted'))
+        fail('NOTHING_TO_BILL');
+      ses!.status = 'bill_requested';
+      recalc(ses!.id);
+      broadcast(ses!.restaurant_id, ses!.id);
+      return { session: billJson(ses!.id, u!.id, false) };
+    },
+    owner_get_session: (u, a) => {
+      const ses = sesById(a.p_session_id);
+      needStaff(u, ses.restaurant_id, 'any');
+      return ownerBill(ses.id);
+    },
+    owner_mark_item: (u, a) =>
+      once(u, a, () => {
+        const it = db.order_items.find((x) => x.id === a.p_order_item_id) ?? fail('NOT_FOUND');
+        const o = db.orders.find((x) => x.id === it.order_id)!;
+        const ses = sesById(o.session_id);
+        needStaff(u, ses.restaurant_id, 'discount');
+        if (!isOpenSes(ses) || o.status !== 'accepted') fail('SESSION_CLOSED');
+        it.status = a.p_status;
+        recalc(ses.id);
+        broadcast(ses.restaurant_id, ses.id);
+        return { order_item_id: it.id, status: it.status, grand_total: ses.grand_total };
+      }),
+    owner_add_discount: (u, a) =>
+      once(u, a, () => {
+        const ses = sesById(a.p_session_id);
+        needStaff(u, ses.restaurant_id, 'discount');
+        if (!isOpenSes(ses)) fail('SESSION_CLOSED');
+        const reason = ((a.p_reason as string) ?? '').trim();
+        if (reason.length < 2) fail('REASON_REQUIRED');
+        const v = Number(a.p_value);
+        if (!(v > 0) || (a.p_type === 'percent' && v > 100)) fail('INPUT_INVALID');
+        recalc(ses.id);
+        if (a.p_type === 'flat' && !a.p_order_item_id && v > (ses.subtotal as number))
+          fail('DISCOUNT_TOO_LARGE');
+        const d = {
+          id: uuid(),
+          session_id: ses.id,
+          type: a.p_type,
+          value: v,
+          order_item_id: a.p_order_item_id ?? null,
+          reason,
+          removed: false,
+        };
+        db.discounts.push(d);
+        recalc(ses.id);
+        broadcast(ses.restaurant_id, ses.id);
+        return {
+          discount_id: d.id,
+          grand_total: ses.grand_total,
+          discount_total: ses.discount_total,
+        };
+      }),
+    owner_remove_discount: (u, a) =>
+      once(u, a, () => {
+        const d =
+          db.discounts.find((x) => x.id === a.p_discount_id && !x.removed) ?? fail('NOT_FOUND');
+        const ses = sesById(d.session_id);
+        needStaff(u, ses.restaurant_id, 'discount');
+        d.removed = true;
+        recalc(ses.id);
+        broadcast(ses.restaurant_id, ses.id);
+        return { grand_total: ses.grand_total };
+      }),
+    owner_mark_paid: (u, a) =>
+      once(u, a, () => {
+        const ses = sesById(a.p_session_id);
+        needStaff(u, ses.restaurant_id, 'payment');
+        if (!isOpenSes(ses)) fail('SESSION_CLOSED');
+        if (db.orders.some((o) => o.session_id === ses.id && o.status === 'pending'))
+          fail('PENDING_ORDERS');
+        recalc(ses.id);
+        const pays = a.p_payments as { method: string; amount: number }[];
+        const sum = pays.reduce((s, p) => s + Number(p.amount), 0);
+        if (Math.abs(sum - (ses.grand_total as number)) > 0.001) fail('PAYMENT_TOTAL_MISMATCH');
+        for (const p of pays)
+          db.payments.push({
+            id: uuid(),
+            session_id: ses.id,
+            method: p.method,
+            amount: Number(p.amount),
+            marked_at: now(),
+            reversed: false,
+          });
+        Object.assign(ses, { status: 'paid', paid_at: now(), closed_at: now() });
+        db.tables.find((x) => x.id === ses.table_id)!.is_open = false;
+        broadcast(ses.restaurant_id, ses.id);
+        return { session_id: ses.id, status: 'paid', grand_total: ses.grand_total };
+      }),
+    owner_undo_payment: (u, a) =>
+      once(u, a, () => {
+        const ses = sesById(a.p_session_id);
+        needStaff(u, ses.restaurant_id, 'payment');
+        if (ses.status !== 'paid') fail('SESSION_NOT_PAID');
+        if (T(ses.paid_at) < Date.now() - 300_000) fail('UNDO_WINDOW_OVER');
+        if (openSessionOf(ses.table_id)) fail('TABLE_HAS_NEW_SESSION');
+        db.payments.filter((p) => p.session_id === ses.id).forEach((p) => (p.reversed = true));
+        Object.assign(ses, { status: 'bill_requested', paid_at: null, closed_at: null });
+        broadcast(ses.restaurant_id, ses.id);
+        return { session_id: ses.id, status: 'bill_requested' };
+      }),
+    owner_reopen_bill: (u, a) =>
+      once(u, a, () => {
+        const ses = sesById(a.p_session_id);
+        needStaff(u, ses.restaurant_id, 'owner');
+        if (ses.status !== 'paid') fail('SESSION_NOT_PAID');
+        db.payments.filter((p) => p.session_id === ses.id).forEach((p) => (p.reversed = true));
+        Object.assign(ses, { status: 'bill_requested', paid_at: null, closed_at: null });
+        return { session_id: ses.id, status: 'bill_requested' };
+      }),
+    owner_close_unpaid: (u, a) =>
+      once(u, a, () => {
+        const ses = sesById(a.p_session_id);
+        needStaff(u, ses.restaurant_id, 'payment');
+        if (!isOpenSes(ses)) fail('SESSION_CLOSED');
+        if (((a.p_note as string) ?? '').trim().length < 2) fail('REASON_REQUIRED');
+        db.orders
+          .filter((o) => o.session_id === ses.id && o.status === 'pending')
+          .forEach((o) => (o.status = 'rejected'));
+        recalc(ses.id);
+        Object.assign(ses, { status: 'unpaid_closed', close_note: a.p_note, closed_at: now() });
+        broadcast(ses.restaurant_id, ses.id);
+        return { session_id: ses.id, status: 'unpaid_closed' };
+      }),
+    owner_history: (u, a) => {
+      const s = staffOf(u) ?? fail('NOT_ALLOWED');
+      return db.table_sessions
+        .filter(
+          (x) =>
+            x.restaurant_id === s.restaurant_id &&
+            ['paid', 'unpaid_closed'].includes(x.status as string),
+        )
+        .filter((x) => closedSince(x, a.p_from as string, a.p_to as string))
+        .map((x) => {
+          const tbl = db.tables.find((tt) => tt.id === x.table_id)!;
+          return {
+            ...x,
+            table_number: tbl.number,
+            close_note: x.close_note ?? null,
+            methods:
+              [
+                ...new Set(
+                  db.payments
+                    .filter((p) => p.session_id === x.id && !p.reversed)
+                    .map((p) => p.method),
+                ),
+              ]
+                .sort()
+                .join('+') || null,
+            item_count: db.order_items
+              .filter(
+                (i) =>
+                  i.status === 'active' &&
+                  db.orders.some(
+                    (o) => o.id === i.order_id && o.session_id === x.id && o.status === 'accepted',
+                  ),
+              )
+              .reduce((n, i) => n + (i.qty as number), 0),
+          };
+        })
+        .filter((x) => !a.p_table_number || x.table_number === a.p_table_number)
+        .sort((x, y) => T(y.closed_at) - T(x.closed_at));
+    },
+    owner_analytics: (u, a) => {
+      const s = staffOf(u);
+      if (!s || s.role !== 'owner') fail('NOT_ALLOWED');
+      const paid = db.table_sessions.filter(
+        (x) =>
+          x.restaurant_id === s!.restaurant_id &&
+          x.status === 'paid' &&
+          closedSince(x, a.p_from as string, a.p_to as string),
+      );
+      const sum = (rows: Row[], k: string) => rows.reduce((n, r) => n + Number(r[k]), 0);
+      const lines = db.order_items.filter(
+        (i) =>
+          i.status === 'active' &&
+          db.orders.some(
+            (o) =>
+              o.id === i.order_id &&
+              o.status === 'accepted' &&
+              paid.some((p) => p.id === o.session_id),
+          ),
+      );
+      const tops = new Map<string, { qty: number; sales: number }>();
+      lines.forEach((i) => {
+        const c = tops.get(i.name_snapshot as string) ?? { qty: 0, sales: 0 };
+        c.qty += i.qty as number;
+        c.sales += i.line_total as number;
+        tops.set(i.name_snapshot as string, c);
+      });
+      const hours = new Map<number, number>();
+      db.orders
+        .filter((o) => o.status === 'accepted' && paid.some((p) => p.id === o.session_id))
+        .forEach((o) => {
+          const h = Number(
+            new Intl.DateTimeFormat('en-GB', {
+              timeZone: 'Asia/Kolkata',
+              hour: '2-digit',
+              hourCycle: 'h23',
+            }).format(new Date(o.placed_at as string)),
+          );
+          hours.set(h, (hours.get(h) ?? 0) + 1);
+        });
+      const sales = sum(paid, 'grand_total');
+      return {
+        from: a.p_from,
+        to: a.p_to,
+        sales,
+        bills: paid.length,
+        avg_bill: paid.length ? Math.round((sales / paid.length) * 100) / 100 : 0,
+        subtotal: sum(paid, 'subtotal'),
+        discounts: sum(paid, 'discount_total'),
+        tax: sum(paid, 'tax_total'),
+        cost: 0,
+        items_missing_cost: new Set(lines.map((i) => i.name_snapshot)).size,
+        profit: sum(paid, 'subtotal') - sum(paid, 'discount_total'),
+        rejected_orders: db.orders.filter(
+          (o) => o.restaurant_id === s!.restaurant_id && o.status === 'rejected',
+        ).length,
+        unpaid_closes: db.table_sessions.filter(
+          (x) => x.restaurant_id === s!.restaurant_id && x.status === 'unpaid_closed',
+        ).length,
+        unpaid_amount: sum(
+          db.table_sessions.filter(
+            (x) => x.restaurant_id === s!.restaurant_id && x.status === 'unpaid_closed',
+          ),
+          'grand_total',
+        ),
+        by_table: [...new Set(paid.map((p) => p.table_id))]
+          .map((tid) => {
+            const rows = paid.filter((p) => p.table_id === tid);
+            return {
+              table_number: db.tables.find((x) => x.id === tid)!.number,
+              sales: sum(rows, 'grand_total'),
+              bills: rows.length,
+            };
+          })
+          .sort((x, y) => y.sales - x.sales),
+        top_items: [...tops.entries()]
+          .map(([name, v]) => ({ name, ...v }))
+          .sort((x, y) => y.qty - x.qty)
+          .slice(0, 10),
+        hourly: [...hours.entries()]
+          .map(([hour, orders]) => ({ hour, orders }))
+          .sort((x, y) => x.hour - y.hour),
+        daily: [],
+      };
+    },
+  };
+
   // ---------- realtime (Phoenix websocket, vsn 2.0.0 JSON arrays) ----------
   const canListen = (u: User | null, topic: string) => {
     if (!u) return false;
@@ -971,6 +1306,7 @@ export async function mockSupabase(page: Page, db: MockDb = seedDb()): Promise<M
 
   const rpcs: Record<string, (u: User | null, args: Row) => unknown> = {
     ...liveRpcs,
+    ...billRpcs,
     staff_mark_password_changed: (u) => {
       const s = db.staff.find((x) => x.user_id === u?.id);
       if (s) s.must_change_password = false;

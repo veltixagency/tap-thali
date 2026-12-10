@@ -3,6 +3,8 @@ import { heartbeat, sendOutboxAction } from '../lib/live';
 import { ownerOutbox, type OutboxAction } from '../lib/outbox';
 
 export const SYNCED_EVENT = 'to:synced';
+/** Fired by the live board when the restaurant's realtime channel says something changed. */
+export const LIVE_CHANGED_EVENT = 'to:live-changed';
 const HEARTBEAT_MS = 20_000;
 
 /** Current outbox rows (waiting + failed), live. */

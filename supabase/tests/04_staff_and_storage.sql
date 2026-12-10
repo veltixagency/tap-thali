@@ -5,8 +5,10 @@ create extension if not exists pgtap with schema extensions;
 create schema tests;
 grant usage on schema tests to anon, authenticated, service_role;
 create function tests.new_user(p_id uuid, p_anon boolean) returns uuid language sql as $$
-  insert into auth.users (id, email, is_anonymous, aud, role)
-  values (p_id, case when p_anon then null else p_id::text || '@test.local' end, p_anon, 'authenticated', 'authenticated')
+  -- staff logins are created by the Edge Function with email_confirm = true
+  insert into auth.users (id, email, is_anonymous, aud, role, email_confirmed_at)
+  values (p_id, case when p_anon then null else p_id::text || '@test.local' end, p_anon, 'authenticated', 'authenticated',
+          case when p_anon then null else now() end)
   returning id $$;
 create function tests.act_as(p_uid uuid) returns void language plpgsql as $$
 begin

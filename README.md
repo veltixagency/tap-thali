@@ -1,5 +1,7 @@
 # Table Order — QR ordering for restaurants
 
+**Shuru karo:** [`docs/RUN_AND_TEST.md`](docs/RUN_AND_TEST.md) (chalana + test) · [`docs/DEPLOY.md`](docs/DEPLOY.md) (free live) · [`docs/OWNER_GUIDE.md`](docs/OWNER_GUIDE.md) (owner ke liye)
+
 Customer table pe QR scan karta hai, bina signup ke order karta hai, owner verify karke accept karta hai, payment owner confirm karta hai. Pura design: [`docs/BLUEPRINT.md`](docs/BLUEPRINT.md). Rules for AI/dev: [`CLAUDE.md`](CLAUDE.md).
 
 ## Build status
@@ -9,8 +11,8 @@ Customer table pe QR scan karta hai, bina signup ke order karta hai, owner verif
 | 1 | Foundation: database, security, RPC functions, admin Edge Function, tests, CI | ✅ Done |
 | 2 | Design system + owner/admin app | ✅ Done |
 | 3 | Customer ordering + live owner popup + offline system | ✅ Done |
-| 4 | Bill, payment, history, analytics, backup | ⏳ Next |
-| 5 | Security audit, polish, free deploy | — |
+| 4 | Bill, payment, history, analytics, backup | ✅ Done |
+| 5 | Security audit, polish, deploy guide, handover docs | ✅ Done (live deploy: aap karoge, docs/DEPLOY.md) |
 
 ## Folder structure
 
@@ -30,14 +32,17 @@ qr-ordering/
 │   └── App.tsx                   routes: /t/:qrToken, /owner, /admin
 ├── supabase/
 │   ├── config.jsonc              local Supabase settings (anonymous sign-in on, passwords ≥10)
-│   ├── migrations/               0001 tables → 0002 RLS → 0003 helpers → 0004 customer → 0005 owner/admin → 0006 grants → 0007 staff/storage → 0008 live + offline → 0009 web push
+│   ├── migrations/               0001 tables → 0002 RLS → 0003 helpers → 0004 customer → 0005 owner/admin → 0006 grants → 0007 staff/storage → 0008 live + offline → 0009 web push → 0010 billing/analytics → 0011 security
 │   ├── functions/                Edge Functions: admin-create-owner, owner-create-staff, push-new-order (+ _shared)
-│   ├── tests/                    pgTAP database tests (195 checks)
+│   ├── tests/                    pgTAP database tests (240 checks)
 │   └── seed.sql                  2 demo restaurants (local only)
 ├── scripts/
 │   ├── test-db-local.sh          DB tests on plain PostgreSQL (no Docker)
 │   ├── check-no-secrets.sh       fails if a secret is in the build
 │   ├── lighthouse/run.sh         mobile Lighthouse score of the customer menu
+│   ├── attack-test.sh            32 attacker tests against a real PostgreSQL
+│   ├── backup-restore-test.sh    backup → encrypt → restore → compare
+│   ├── check-git-history.sh      secrets in git history
 │   └── local-db/supabase-shim.sql
 └── .github/workflows/ci.yml      lint, types, tests, build, secret scan, pgTAP, Deno check
 ```

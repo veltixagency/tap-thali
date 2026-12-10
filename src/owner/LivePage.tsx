@@ -18,11 +18,12 @@ import {
 import { newId, useOnline } from '../lib/net';
 import { enablePush } from '../lib/push';
 import { ownerOutbox, type OutboxAction } from '../lib/outbox';
+import { BillSheet } from './BillSheet';
 import { t } from '../lib/strings';
 import { Badge, Button, Card, EmptyState, ErrorState, PageHeader, SkeletonList } from '../ui';
 import { OrderPopup } from './OrderPopup';
 import { useOwner } from './OwnerLayout';
-import { SYNCED_EVENT, useOutboxItems } from './useSync';
+import { LIVE_CHANGED_EVENT, SYNCED_EVENT, useOutboxItems } from './useSync';
 
 const POLL_MS = 20_000;
 
@@ -66,7 +67,10 @@ export function LivePage() {
     const onSynced = () => void load();
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener(SYNCED_EVENT, onSynced);
-    const stop = listenToRestaurant(restaurant.id, () => void load());
+    const stop = listenToRestaurant(restaurant.id, () => {
+      void load();
+      window.dispatchEvent(new Event(LIVE_CHANGED_EVENT));
+    });
     return () => {
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisible);
@@ -139,8 +143,16 @@ export function LivePage() {
       `${decision === 'accept' ? t.accept : t.reject} · ${t.table} ${o.table_number} · ${t.round} ${o.round_no}`,
     );
 
-  const waiting = outbox.filter((a) => a.status === 'waiting');
-  const failed = outbox.filter((a) => a.status === 'failed');
+  const [billFor, setBillFor] = useState<string | null>(null);
+  const paidWaiting = useMemo(
+    () =>
+      new Set(
+        outbox
+          .filter((a) => a.status === 'waiting' && a.kind === 'mark_paid')
+          .map((a) => a.targetId),
+      ),
+    [outbox],
+  );
 
   return (
     <>
@@ -176,43 +188,6 @@ export function LivePage() {
         </p>
       )}
 
-      {waiting.length > 0 && (
-        <Card className="mb-3 border-warning bg-warning-soft">
-          <p className="text-base font-bold text-warning" role="status">
-            <span data-testid="sync-waiting">{waiting.length}</span> {t.syncWaitingCount}
-          </p>
-          <ul className="mt-2 flex flex-col gap-1">
-            {waiting.map((a) => (
-              <li key={a.id} className="flex items-center gap-2 text-base">
-                <Badge tone="warning">{t.waitingToSync}</Badge>
-                {a.label}
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
-
-      {failed.length > 0 && (
-        <Card className="mb-3 border-danger">
-          <p className="text-base font-extrabold text-danger" role="alert">
-            {t.couldNotSync}
-          </p>
-          <p className="text-sm text-muted">{t.couldNotSyncBody}</p>
-          <ul className="mt-2 flex flex-col gap-2">
-            {failed.map((a) => (
-              <li key={a.id} className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-base">
-                  <strong>{a.label}</strong> — {a.error}
-                </span>
-                <Button variant="secondary" onClick={() => void ownerOutbox().dismiss(a.id)}>
-                  {t.dismiss}
-                </Button>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
-
       {!board ? (
         loadError ? (
           <ErrorState onRetry={() => void load()} />
@@ -232,7 +207,7 @@ export function LivePage() {
         <>
           {queue.length === 0 && <p className="mb-3 text-base text-muted">{t.liveEmpty}</p>}
           <ul
-            className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4"
+            className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6"
             aria-label={t.navTables}
           >
             {board.tables.map((tbl) => {
@@ -242,55 +217,69 @@ export function LivePage() {
               const syncing = waitingTargets.has(tbl.id);
               return (
                 <li key={tbl.id}>
-                  <div
-                    className={`flex min-h-32 flex-col justify-between gap-2 rounded-3xl border-2 p-4 ${style.box}`}
-                    data-testid={`table-${tbl.number}`}
-                    data-state={st}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <p className="text-2xl font-extrabold">{tbl.number}</p>
-                      <span className="text-xs font-extrabold uppercase tracking-wide">
-                        {style.label}
+                  {tbl.session ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        firstPending
+                          ? setHidden((h) => {
+                              const n = new Set(h);
+                              n.delete(firstPending.id);
+                              return n;
+                            })
+                          : setBillFor(tbl.session!.id)
+                      }
+                      aria-label={`${t.table} ${tbl.number}: ${firstPending ? t.newOrder : t.viewBill}`}
+                      className={`flex min-h-24 w-full flex-col justify-between gap-1 rounded-2xl border-2 p-3 text-left ${style.box}`}
+                      data-testid={`table-${tbl.number}`}
+                      data-state={st}
+                    >
+                      <span className="flex w-full items-start justify-between gap-1">
+                        <span className="text-2xl font-extrabold leading-none">{tbl.number}</span>
+                        <span className="text-[11px] font-extrabold uppercase leading-tight tracking-wide">
+                          {style.label}
+                        </span>
                       </span>
+                      {paidWaiting.has(tbl.session.id) ? (
+                        <span className="text-xs font-bold">{t.paidWaitingSync}</span>
+                      ) : (
+                        <span className="text-[15px] font-bold tabular-nums">
+                          {formatRupees(tbl.session.grand_total)}
+                        </span>
+                      )}
+                    </button>
+                  ) : (
+                    <div
+                      className={`flex min-h-24 flex-col justify-between gap-1 rounded-2xl border-2 p-3 ${style.box}`}
+                      data-testid={`table-${tbl.number}`}
+                      data-state={st}
+                    >
+                      <span className="flex items-start justify-between gap-1">
+                        <span className="text-2xl font-extrabold leading-none">{tbl.number}</span>
+                        <span className="text-[11px] font-extrabold uppercase leading-tight tracking-wide">
+                          {style.label}
+                        </span>
+                      </span>
+                      {tbl.label && <span className="truncate text-xs">{tbl.label}</span>}
+                      {st === 'closed' && (
+                        <button
+                          type="button"
+                          disabled={syncing}
+                          onClick={() =>
+                            void enqueue(
+                              'set_table_open',
+                              { p_table_id: tbl.id, p_open: true },
+                              tbl.id,
+                              `${t.openTable} · ${t.table} ${tbl.number}`,
+                            )
+                          }
+                          className="min-h-10 rounded-xl bg-navy px-2 text-xs font-extrabold text-on-navy disabled:opacity-60"
+                        >
+                          {syncing ? t.waitingToSync : t.openTable}
+                        </button>
+                      )}
                     </div>
-                    {tbl.label && <p className="text-sm">{tbl.label}</p>}
-                    {tbl.session && (
-                      <p className="text-base font-bold tabular-nums">
-                        {formatRupees(tbl.session.grand_total)}
-                      </p>
-                    )}
-                    {firstPending && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setHidden((h) => {
-                            const n = new Set(h);
-                            n.delete(firstPending.id);
-                            return n;
-                          })
-                        }
-                        className="min-h-11 rounded-xl bg-navy px-3 text-sm font-extrabold text-on-navy"
-                      >
-                        {t.newOrder}
-                      </button>
-                    )}
-                    {st === 'closed' && (
-                      <Button
-                        variant="secondary"
-                        disabled={syncing}
-                        onClick={() =>
-                          void enqueue(
-                            'set_table_open',
-                            { p_table_id: tbl.id, p_open: true },
-                            tbl.id,
-                            `${t.openTable} · ${t.table} ${tbl.number}`,
-                          )
-                        }
-                      >
-                        {syncing ? t.waitingToSync : t.openTable}
-                      </Button>
-                    )}
-                  </div>
+                  )}
                 </li>
               );
             })}
@@ -298,22 +287,24 @@ export function LivePage() {
         </>
       )}
 
-      <Card className="mt-4 md:hidden">
-        <div className="flex flex-wrap gap-2">
+      <Card className="mt-3 p-3 md:hidden">
+        <div className="grid grid-cols-2 gap-2">
           <Link
-            className="inline-flex min-h-12 items-center rounded-xl bg-surface-2 px-5 font-bold"
+            className="inline-flex min-h-11 items-center justify-center rounded-xl bg-surface-2 px-4 font-bold"
             to="/owner/history"
           >
             {t.navHistory}
           </Link>
           <Link
-            className="inline-flex min-h-12 items-center rounded-xl bg-surface-2 px-5 font-bold"
+            className="inline-flex min-h-11 items-center justify-center rounded-xl bg-surface-2 px-4 font-bold"
             to="/owner/analytics"
           >
             {t.navAnalytics}
           </Link>
         </div>
       </Card>
+
+      {billFor && <BillSheet sessionId={billFor} onClose={() => setBillFor(null)} />}
 
       {current && (
         <OrderPopup

@@ -56,7 +56,17 @@ export interface Bill {
   tax_total: number;
   round_off: number;
   grand_total: number;
+  paid_at: string | null;
+  closed_at: string | null;
   rounds: BillRound[];
+  discounts: {
+    id: string;
+    type: 'flat' | 'percent';
+    value: number;
+    order_item_id: string | null;
+    reason: string | null;
+  }[];
+  upi: { upi_id: string; payee_name: string; amount: number; note: string } | null;
 }
 export interface MySession {
   session: Bill | null;
@@ -198,6 +208,11 @@ export async function placeOrder(token: string, input: PlaceOrderInput) {
       p_lng: input.lng,
     }),
   ) as { order_id: string; session_id: string; round_no: number; status: string };
+}
+
+export async function requestBill(token: string) {
+  await ensureCustomerLogin();
+  return must(await customerDb().rpc('customer_request_bill', { p_qr_token: token }));
 }
 
 export async function cancelOrder(orderId: string) {

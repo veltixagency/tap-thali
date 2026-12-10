@@ -11,7 +11,9 @@ export function Card({
   as?: 'section' | 'div' | 'li';
 }) {
   return (
-    <Tag className={`rounded-3xl border border-line bg-surface p-5 shadow-card ${className}`}>
+    <Tag
+      className={`rounded-3xl border border-line bg-surface p-4 shadow-card md:p-5 ${className}`}
+    >
       {children}
     </Tag>
   );
@@ -27,10 +29,10 @@ export function PageHeader({
   actions?: ReactNode;
 }) {
   return (
-    <header className="mb-4 flex flex-wrap items-end justify-between gap-3">
-      <div>
-        <h1 className="text-2xl font-extrabold text-ink">{title}</h1>
-        {subtitle && <p className="mt-1 text-base text-muted">{subtitle}</p>}
+    <header className="mb-3 flex flex-wrap items-center justify-between gap-2 md:mb-4">
+      <div className="min-w-0">
+        <h1 className="text-xl font-extrabold text-ink md:text-2xl">{title}</h1>
+        {subtitle && <p className="text-sm text-muted md:mt-1 md:text-base">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
     </header>

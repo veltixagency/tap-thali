@@ -28,7 +28,8 @@ const MenuPage = lazyNamed(owner, 'MenuPage');
 const TablesPage = lazyNamed(owner, 'TablesPage');
 const PrintQrPage = lazyNamed(owner, 'PrintQrPage');
 const SettingsPage = lazyNamed(owner, 'SettingsPage');
-const LaterPage = lazyNamed(owner, 'LaterPage');
+const HistoryPage = lazyNamed(owner, 'HistoryPage');
+const AnalyticsPage = lazyNamed(owner, 'AnalyticsPage');
 
 function Load({ children }: { children: ReactNode }) {
   return (
@@ -125,7 +126,7 @@ const router = createBrowserRouter([
         path: 'history',
         element: (
           <Load>
-            <LaterPage title={t.historyTitle} />
+            <HistoryPage />
           </Load>
         ),
       },
@@ -133,7 +134,7 @@ const router = createBrowserRouter([
         path: 'analytics',
         element: (
           <Load>
-            <LaterPage title={t.analyticsTitle} />
+            <AnalyticsPage />
           </Load>
         ),
       },

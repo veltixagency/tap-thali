@@ -85,3 +85,22 @@ Note: koi app 100% hacker-proof nahi hota. Ye checklist common attacks band kart
 - [x] Push notification text has table number and item count only — no customer data on lock screens.
 - [x] `push-new-order` accepts only calls with the `x-webhook-secret` header (constant-time compare); VAPID private key is a Supabase secret.
 - [x] Anonymous sign-in limit 100/hour/IP (shared restaurant Wi-Fi) + Turnstile captcha.
+
+## Step 5 audit — status
+
+| Item | Status | Proof |
+| --- | --- | --- |
+| RLS on every table, no extra grants | PASS | pgTAP 01 + 08 ("advisor: …" tests) |
+| Security-Advisor equivalents (search_path, views, extensions, auth.users exposure) | PASS | pgTAP 08 |
+| Who-can-call-what table | PASS | docs/SECURITY.md |
+| npm audit high/critical = 0, exact versions | PASS | `npm audit --audit-level=high`, `.npmrc save-exact`, no `^` in package.json |
+| No secrets in build or git history | PASS | `npm run check:secrets`, `scripts/check-git-history.sh`, gitleaks job in CI |
+| Security headers + CSP + SPA redirects | PASS | `public/_headers`, `public/_redirects`, `scripts/write-headers.mjs` |
+| No public email signup | PASS | migration 0011 trigger, pgTAP 08, attack row "Public email self-signup" |
+| Password ≥10 letters+digits, forced change, 12 h idle logout | PASS | config.jsonc, Vitest auth, Playwright login |
+| Captcha on anonymous sign-in, auth rate limits | MANUAL | docs/DEPLOY.md step 2.4–2.5 (dashboard setting) |
+| Edge Functions: CORS allowlist, admin/owner checks, zod, no secrets in replies | PASS | `_shared/logic.test.ts`, `_shared/push.test.ts`, code review |
+| Storage: images only, 300 KB, own folder only | PASS | pgTAP 04, attack rows 30–31 |
+| Attack script: every attack blocked | PASS | `bash scripts/attack-test.sh` (32/32 + 2 config) |
+| Backup + tested restore | PASS | `.github/workflows/backup.yml`, `scripts/backup-restore-test.sh` |
+| Realtime public access OFF | MANUAL | docs/DEPLOY.md step 2.6 |

@@ -290,7 +290,8 @@ select is((public.admin_set_restaurant_status('10000000-0000-4000-a000-000000000
           'platform admin can suspend a restaurant');
 reset role;
 
-insert into auth.users (id, email, aud, role) values ('00000000-0000-4000-a000-000000000099', 'new@owner.test', 'authenticated', 'authenticated');
+-- (the admin-create-owner Edge Function creates the login with email_confirm = true)
+insert into auth.users (id, email, aud, role, email_confirmed_at) values ('00000000-0000-4000-a000-000000000099', 'new@owner.test', 'authenticated', 'authenticated', now());
 select set_config('role', 'service_role', true);
 insert into tests.vars select 'newr', public.admin_create_restaurant('Dosa House', 'dosa-house', '00000000-0000-4000-a000-000000000099', 6) ->> 'restaurant_id';
 reset role;

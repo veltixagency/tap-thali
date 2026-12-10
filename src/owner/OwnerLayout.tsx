@@ -6,6 +6,7 @@ import { useAuth } from '../lib/auth';
 import { t } from '../lib/strings';
 import type { Restaurant, StaffRow } from '../lib/types';
 import { useAsync } from '../lib/useAsync';
+import { SyncPanel } from './SyncPanel';
 import { useOwnerSync } from './useSync';
 import {
   ErrorState,
@@ -145,18 +146,14 @@ function OwnerShell() {
     >
       <OfflineBanner />
       <div className="flex min-h-dvh flex-col">
-        <header className="no-print sticky top-0 z-30 flex items-center justify-between gap-3 bg-surface/95 px-4 py-3 backdrop-blur md:border-b md:border-line">
+        <header className="no-print sticky top-0 z-30 flex items-center justify-between gap-3 bg-surface/95 px-3 py-2 backdrop-blur md:px-4 md:py-3 md:border-b md:border-line">
           <div className="flex min-w-0 items-center gap-3">
             {restaurant.logo_url ? (
-              <img
-                src={restaurant.logo_url}
-                alt=""
-                className="h-10 w-10 rounded-full object-cover"
-              />
+              <img src={restaurant.logo_url} alt="" className="h-9 w-9 rounded-full object-cover" />
             ) : (
               <span
                 aria-hidden
-                className="grid h-10 w-10 place-items-center rounded-full bg-navy font-extrabold text-on-navy"
+                className="grid h-9 w-9 place-items-center rounded-full bg-navy font-extrabold text-on-navy"
               >
                 {restaurant.name.slice(0, 1)}
               </span>
@@ -191,7 +188,7 @@ function OwnerShell() {
                 : undefined
             }
           />
-          <main className="mx-auto w-full max-w-5xl flex-1 px-4 pb-28 pt-5 md:pb-10">
+          <main className="mx-auto w-full max-w-5xl flex-1 px-3 pb-24 pt-3 md:px-4 md:pb-10 md:pt-5">
             {editsLocked && (
               <p
                 role="status"
@@ -200,6 +197,7 @@ function OwnerShell() {
                 {t.offlineEditsDisabled}
               </p>
             )}
+            <SyncPanel />
             <fieldset disabled={editsLocked} className="m-0 min-w-0 border-0 p-0">
               <Outlet />
             </fieldset>

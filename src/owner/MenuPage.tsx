@@ -156,7 +156,7 @@ export function MenuPage() {
               const items = menu.items.filter((i) => i.category_id === cat.id);
               return (
                 <Card key={cat.id} className="p-0">
-                  <div className="flex flex-wrap items-center justify-between gap-2 px-5 pb-2 pt-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-3 pb-1 pt-3 md:px-5 md:pb-2 md:pt-4">
                     <div className="flex items-center gap-2">
                       <h2 className="text-xl font-extrabold">{cat.name}</h2>
                       {!cat.is_active && <Badge>{t.hiddenBadge}</Badge>}
@@ -218,25 +218,27 @@ export function MenuPage() {
                       {items.map((item) => (
                         <li
                           key={item.id}
-                          className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl px-3 py-3 hover:bg-surface-2/60"
+                          className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl px-2 py-2 hover:bg-surface-2/60 md:gap-x-4 md:px-3 md:py-3"
                         >
                           {item.image_url ? (
                             <img
                               src={item.image_url}
                               alt=""
                               loading="lazy"
-                              className="h-[72px] w-[72px] shrink-0 rounded-[18px] object-cover"
+                              className="h-14 w-14 shrink-0 rounded-2xl object-cover md:h-[72px] md:w-[72px]"
                             />
                           ) : (
                             <span
                               aria-hidden
-                              className="grid h-[72px] w-[72px] shrink-0 place-items-center rounded-[18px] bg-chip text-accent-text"
+                              className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-chip text-accent-text md:h-[72px] md:w-[72px]"
                             >
-                              <IconDish size={30} />
+                              <IconDish size={24} />
                             </span>
                           )}
                           <div className="min-w-0 flex-1">
-                            <p className="text-sm font-medium text-accent-text">#{cat.name}</p>
+                            <p className="text-xs font-medium text-accent-text md:text-sm">
+                              #{cat.name}
+                            </p>
                             <div className="flex items-center gap-2">
                               <VegMark veg={item.is_veg} />
                               <p
@@ -245,7 +247,7 @@ export function MenuPage() {
                                 {item.name}
                               </p>
                             </div>
-                            <p className="mt-0.5 text-base font-bold text-ink-2">
+                            <p className="text-[15px] font-bold text-ink-2">
                               {formatRupees(item.price)}
                               {!item.is_available && (
                                 <span className="font-medium text-muted"> · {t.outOfStock}</span>
@@ -253,7 +255,7 @@ export function MenuPage() {
                             </p>
                           </div>
                           {isOwner ? (
-                            <div className="flex w-full justify-end gap-2 sm:w-auto">
+                            <div className="flex w-full justify-end gap-2 pl-[68px] sm:w-auto sm:pl-0">
                               <button
                                 type="button"
                                 role="switch"
@@ -282,7 +284,7 @@ export function MenuPage() {
                     </ul>
                   )}
                   {isOwner && (
-                    <div className="px-5 pb-4 pt-2">
+                    <div className="px-3 pb-3 pt-1 md:px-5 md:pb-4 md:pt-2">
                       <button
                         type="button"
                         onClick={() => setEditing({ categoryId: cat.id, item: null })}
