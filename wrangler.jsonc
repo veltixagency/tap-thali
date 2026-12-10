@@ -1,0 +1,13 @@
+// Cloudflare Workers (static assets) deploy for the built app in dist/.
+// Cloudflare builds with `npm run build`, then `npx wrangler deploy` uploads dist/.
+// The app is a single-page app: any path that is not a file (like /t/<token> or /owner)
+// gets index.html. dist/_headers (security headers + CSP) is applied by Cloudflare.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "tap-thali",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application",
+  },
+}
