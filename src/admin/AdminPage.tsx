@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type CSSProperties, type FormEvent } from 'react';
 import { Navigate } from 'react-router-dom';
 import * as api from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -8,23 +8,110 @@ import type { Restaurant } from '../lib/types';
 import { useAsync } from '../lib/useAsync';
 import { fieldErrors, restaurantSchema } from '../lib/validation';
 import {
-  Badge,
   Button,
-  Card,
   EmptyState,
   ErrorState,
   IconLogout,
   Input,
   Modal,
   OfflineBanner,
-  PageHeader,
   SkeletonList,
   Spinner,
   useToast,
 } from '../ui';
 
+/* ---------- look ---------- */
+
+const DARK_DOODLES: CSSProperties = {
+  backgroundColor: '#11121D',
+  backgroundImage: 'url(/doodles/admin-doodle-dark.svg)',
+  backgroundSize: '340px 320px',
+};
+const LIGHT_DOODLES: CSSProperties = {
+  backgroundColor: '#F6F1E7',
+  backgroundImage: 'url(/doodles/admin-doodle-light.svg)',
+  backgroundSize: '340px 320px',
+};
+const TINTS = ['#FFD9B8', '#FFE7A3', '#CFE8FF', '#F3D3D0', '#D8F0DA', '#E6DCFF'];
+
+/* ---------- plan status ---------- */
+
+type Kind = 'active' | 'expiring' | 'expired' | 'suspended';
+type Filter = 'all' | Kind;
+
+const DAY = 24 * 60 * 60 * 1000;
+
+function daysLeft(r: Restaurant): number | null {
+  if (!r.plan_expires_at) return null;
+  return Math.ceil((new Date(r.plan_expires_at).getTime() - Date.now()) / DAY);
+}
+
+function kindOf(r: Restaurant): Kind {
+  if (!r.is_active) return 'suspended';
+  const d = daysLeft(r);
+  if (d === null) return 'active';
+  if (d < 0) return 'expired';
+  if (d <= 7) return 'expiring';
+  return 'active';
+}
+
+const KIND_LOOK: Record<Kind, { label: string; pill: string; dot: string; note: string; bar: string }> = {
+  active: {
+    label: t.statusActive,
+    pill: 'bg-[#E5F5EA] text-[#14643A]',
+    dot: 'bg-[#14643A]',
+    note: 'text-[#14643A]',
+    bar: 'bg-[#2E9E5B]',
+  },
+  expiring: {
+    label: t.statusExpiring,
+    pill: 'bg-[#FFF1CC] text-[#7A4E00]',
+    dot: 'bg-[#7A4E00]',
+    note: 'text-[#8A5A00]',
+    bar: 'bg-[#E5A100]',
+  },
+  expired: {
+    label: t.planExpired,
+    pill: 'bg-[#FDE7E4] text-[#A61B10]',
+    dot: 'bg-[#A61B10]',
+    note: 'text-[#A61B10]',
+    bar: 'bg-[#D92D20]',
+  },
+  suspended: {
+    label: t.statusSuspended,
+    pill: 'bg-[#FDE7E4] text-[#A61B10]',
+    dot: 'bg-[#A61B10]',
+    note: 'text-[#A61B10]',
+    bar: 'bg-[#D92D20]',
+  },
+};
+
+function planNote(r: Restaurant): string {
+  const d = daysLeft(r);
+  if (d === null) return t.planNoLimit;
+  if (d < 0) return t.planExpired;
+  if (d === 0) return t.planEndsToday;
+  if (d === 1) return t.planOneDayLeft;
+  return `${d} ${t.planDaysLeft}`;
+}
+
+function planBar(r: Restaurant): string {
+  const d = daysLeft(r);
+  if (d === null) return '100%';
+  return `${Math.max(0, Math.min(100, Math.round((d / 90) * 100)))}%`;
+}
+
+function greeting(): string {
+  const h = new Date().getHours();
+  if (h < 12) return t.guestMorning;
+  if (h < 17) return t.guestAfternoon;
+  return t.guestEvening;
+}
+
+/* ---------- page ---------- */
+
 export function AdminPage() {
-  const { status, isAdmin, signOut } = useAuth();
+  const { status, isAdmin } = useAuth();
   if (status === 'loading')
     return (
       <main className="grid min-h-dvh place-items-center">
@@ -38,42 +125,50 @@ export function AdminPage() {
         <ErrorState message={t.notAdmin} />
       </main>
     );
-  return (
-    <>
-      <OfflineBanner />
-      <header className="flex items-center justify-between bg-navy px-4 py-3 text-on-navy">
-        <p className="font-extrabold">
-          {t.appName} <span className="font-medium text-white/80">· Admin</span>
-        </p>
-        <button
-          type="button"
-          onClick={() => void signOut()}
-          className="inline-flex min-h-11 items-center gap-2 rounded-full bg-white/10 px-4 text-sm font-bold hover:bg-white/20"
-        >
-          <IconLogout size={18} />
-          {t.signOut}
-        </button>
-      </header>
-      <main className="mx-auto max-w-4xl px-4 py-5">
-        <RestaurantList />
-      </main>
-    </>
-  );
+  return <AdminDashboard />;
 }
 
-function planState(r: Restaurant): { tone: 'success' | 'danger' | 'neutral'; text: string } {
-  if (!r.is_active) return { tone: 'danger', text: t.statusSuspended };
-  if (r.plan_expires_at && new Date(r.plan_expires_at) < new Date())
-    return { tone: 'danger', text: t.planExpired };
-  return { tone: 'success', text: t.statusActive };
-}
+type CreatedLogin = {
+  ownerEmail: string;
+  tempPassword: string;
+  restaurantName: string;
+  slug: string;
+  tableCount: string;
+};
 
-function RestaurantList() {
+function AdminDashboard() {
+  const { session, signOut } = useAuth();
   const toast = useToast();
   const { data, error, loading, reload } = useAsync(api.fetchAllRestaurants, []);
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<Filter>('all');
   const [adding, setAdding] = useState(false);
-  const [created, setCreated] = useState<{ ownerEmail: string; tempPassword: string } | null>(null);
+  const [created, setCreated] = useState<CreatedLogin | null>(null);
   const [resetFor, setResetFor] = useState<Restaurant | null>(null);
+
+  const email = session?.user.email ?? '';
+  const initials = (email.slice(0, 2) || 'AD').toUpperCase();
+  const today = new Date().toLocaleDateString('en-IN', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  });
+
+  const list = data ?? [];
+  const counts = useMemo(() => {
+    const c = { active: 0, expiring: 0, expired: 0, suspended: 0 };
+    for (const r of data ?? []) c[kindOf(r)] += 1;
+    return c;
+  }, [data]);
+
+  const shown = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return (data ?? []).filter(
+      (r) =>
+        (filter === 'all' || kindOf(r) === filter) &&
+        (!q || r.name.toLowerCase().includes(q) || r.slug.toLowerCase().includes(q)),
+    );
+  }, [data, query, filter]);
 
   async function act(fn: () => Promise<unknown>) {
     try {
@@ -85,69 +180,181 @@ function RestaurantList() {
     }
   }
 
+  const stats = [
+    { label: t.statTotal, value: list.length, note: t.statTotalNote, dot: 'bg-white' },
+    { label: t.statActive, value: counts.active, note: t.statActiveNote, dot: 'bg-[#4ADE80]' },
+    { label: t.statExpiring, value: counts.expiring, note: t.statExpiringNote, dot: 'bg-[#FBBF24]' },
+    {
+      label: t.statInactive,
+      value: counts.expired + counts.suspended,
+      note: t.statInactiveNote,
+      dot: 'bg-[#F87171]',
+    },
+  ];
+
+  const filters: { id: Filter; label: string; count: number }[] = [
+    { id: 'all', label: t.filterAll, count: list.length },
+    { id: 'active', label: t.filterActive, count: counts.active },
+    { id: 'expiring', label: t.filterExpiring, count: counts.expiring },
+    { id: 'expired', label: t.filterExpired, count: counts.expired },
+    { id: 'suspended', label: t.filterSuspended, count: counts.suspended },
+  ];
+
   return (
-    <>
-      <PageHeader
-        title={t.adminTitle}
-        subtitle={t.adminSubtitle}
-        actions={<Button onClick={() => setAdding(true)}>+ {t.addRestaurant}</Button>}
-      />
-      {loading && !data ? (
-        <SkeletonList />
-      ) : error || !data ? (
-        <ErrorState onRetry={() => void reload()} />
-      ) : data.length === 0 ? (
-        <EmptyState title={t.noRestaurants} />
-      ) : (
-        <ul className="flex flex-col gap-3">
-          {data.map((r) => {
-            const state = planState(r);
-            return (
-              <Card as="li" key={r.id}>
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <p className="text-lg font-bold">{r.name}</p>
-                    <p className="text-sm text-muted">/{r.slug}</p>
-                  </div>
-                  <Badge tone={state.tone}>{state.text}</Badge>
+    <div className="min-h-dvh text-[#151726]">
+      <OfflineBanner />
+
+      {/* hero + navbar */}
+      <section style={DARK_DOODLES} className="px-4 pt-5 pb-28 sm:px-8">
+        <div className="mx-auto flex max-w-[1240px] flex-col gap-11">
+          <nav
+            aria-label="Main"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-[22px] border border-white/10 bg-white/[0.06] py-2.5 pr-2.5 pl-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_18px_40px_rgba(0,0,0,0.25)] backdrop-blur-md"
+          >
+            <div className="flex items-center gap-3.5">
+              <div className="grid size-[42px] place-items-center rounded-[14px] bg-[#FF7A1A] shadow-[0_6px_16px_rgba(255,122,26,0.35)]">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#11121D" strokeWidth="2.2" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" />
+                  <circle cx="12" cy="12" r="5.5" />
+                  <circle cx="12" cy="12" r="1.6" fill="#11121D" />
+                </svg>
+              </div>
+              <span className="text-xl font-black tracking-tight text-white">{t.brandName}</span>
+              <span aria-hidden="true" className="hidden h-[22px] w-px bg-white/15 sm:block" />
+              <span className="hidden text-sm font-bold text-[#B9BCCB] sm:block">{t.adminControlRoom}</span>
+            </div>
+
+            <label className="order-last flex h-[46px] w-full items-center gap-2.5 rounded-[14px] border border-white/10 bg-black/25 px-4 text-[#B9BCCB] md:order-none md:w-auto md:max-w-[380px] md:flex-1">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="7" />
+                <path d="M20 20l-3.5-3.5" />
+              </svg>
+              <span className="sr-only">{t.adminSearch}</span>
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={t.adminSearchPlaceholder}
+                className="min-w-0 flex-1 bg-transparent text-sm font-semibold text-white outline-none placeholder:text-[#9EA2B4]"
+              />
+            </label>
+
+            <div className="flex items-center gap-2">
+              <div className="hidden h-[46px] items-center gap-2.5 rounded-[14px] border border-white/10 bg-white/[0.04] pr-3 pl-1.5 sm:flex">
+                <span className="grid size-[34px] place-items-center rounded-[10px] bg-[#FFE2C7] text-[13px] font-black text-[#11121D]">
+                  {initials}
+                </span>
+                <span className="flex flex-col leading-tight">
+                  <span className="max-w-[180px] truncate text-sm font-extrabold text-white">{email}</span>
+                  <span className="text-xs font-semibold text-[#9EA2B4]">{t.adminRole}</span>
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => void signOut()}
+                className="inline-flex h-[46px] items-center gap-2 rounded-[14px] border border-white/10 bg-white/[0.04] px-3.5 text-sm font-extrabold text-[#FFB27A] hover:bg-white/10"
+              >
+                <IconLogout size={18} />
+                <span className="hidden sm:inline">{t.signOut}</span>
+                <span className="sr-only sm:hidden">{t.signOut}</span>
+              </button>
+            </div>
+          </nav>
+
+          <div className="flex flex-wrap items-end justify-between gap-5">
+            <div className="flex flex-col gap-2.5">
+              <span className="text-[13px] font-extrabold tracking-[0.12em] text-[#FFB27A] uppercase">{today}</span>
+              <h1 className="m-0 text-[34px] leading-[1.08] font-black tracking-tight text-white sm:text-[44px]">
+                {greeting()}
+              </h1>
+              <p className="m-0 text-base text-[#B9BCCB]">{t.adminHeroSub}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setAdding(true)}
+              className="inline-flex h-[54px] items-center gap-2.5 rounded-2xl bg-[#FF7A1A] px-6 text-[15px] font-black text-[#11121D] shadow-[0_10px_26px_rgba(255,122,26,0.35)] hover:bg-[#FF8A33]"
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" aria-hidden="true">
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+              {t.addRestaurant}
+            </button>
+          </div>
+
+          <div className="flex flex-wrap gap-3.5">
+            {stats.map((s) => (
+              <div
+                key={s.label}
+                className="flex min-w-[200px] flex-[1_1_220px] flex-col gap-3 rounded-[20px] border border-white/[0.09] bg-white/5 px-[22px] py-5"
+              >
+                <div className="flex items-center gap-2">
+                  <span className={`size-2 rounded-full ${s.dot}`} />
+                  <span className="text-xs font-extrabold tracking-[0.06em] text-[#B9BCCB] uppercase">{s.label}</span>
                 </div>
-                <div className="mt-3 flex flex-wrap items-end gap-3">
-                  <div className="w-48">
-                    <Input
-                      label={t.planUntil}
-                      type="date"
-                      defaultValue={r.plan_expires_at ? r.plan_expires_at.slice(0, 10) : ''}
-                      help={r.plan_expires_at ? undefined : t.planNoLimit}
-                      onBlur={(e) => {
-                        const v = e.target.value;
-                        const iso = v ? new Date(`${v}T23:59:59+05:30`).toISOString() : null;
-                        if ((r.plan_expires_at?.slice(0, 10) ?? '') !== v)
-                          void act(() => api.setRestaurantStatus(r.id, r.is_active, iso));
-                      }}
-                    />
-                  </div>
-                  <Button
-                    variant={r.is_active ? 'secondary' : 'primary'}
-                    onClick={() =>
-                      void act(() => api.setRestaurantStatus(r.id, !r.is_active, r.plan_expires_at))
-                    }
-                    aria-label={`${r.is_active ? t.suspend : t.activate}: ${r.name}`}
+                <span className="text-4xl leading-none font-black text-white">{data ? s.value : '–'}</span>
+                <span className="text-[13px] text-[#9EA2B4]">{s.note}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* list */}
+      <section style={LIGHT_DOODLES} className="px-4 pb-16 sm:px-8">
+        <div className="mx-auto -mt-16 flex max-w-[1240px] flex-col gap-[22px]">
+          <div className="flex flex-wrap items-center justify-between gap-3.5 rounded-[22px] border border-[#EDE6D8] bg-white/90 py-4 pr-4 pl-6 shadow-[0_20px_40px_rgba(17,18,29,0.10)] backdrop-blur-sm">
+            <div className="flex items-baseline gap-2.5">
+              <h2 className="m-0 text-[22px] font-black tracking-tight">{t.adminTitle}</h2>
+              {data && (
+                <span className="text-sm font-bold text-[#5B6072]">
+                  {shown.length} {t.adminShown}
+                </span>
+              )}
+            </div>
+            <div role="group" aria-label={t.adminTitle} className="flex flex-wrap gap-1.5 rounded-2xl bg-[#F3EEE4] p-[5px]">
+              {filters.map((f) => {
+                const on = filter === f.id;
+                return (
+                  <button
+                    key={f.id}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => setFilter(f.id)}
+                    className={`h-10 rounded-xl px-4 text-sm font-extrabold ${
+                      on ? 'bg-white text-[#11121D] shadow-[0_2px_8px_rgba(17,18,29,0.10)]' : 'text-[#5B6072] hover:text-[#11121D]'
+                    }`}
                   >
-                    {r.is_active ? t.suspend : t.activate}
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    onClick={() => setResetFor(r)}
-                    aria-label={`${t.sendReset}: ${r.name}`}
-                  >
-                    {t.sendReset}
-                  </Button>
-                </div>
-              </Card>
-            );
-          })}
-        </ul>
-      )}
+                    {f.label} <span className="opacity-60">{f.count}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {loading && !data ? (
+            <SkeletonList />
+          ) : error || !data ? (
+            <ErrorState onRetry={() => void reload()} />
+          ) : data.length === 0 ? (
+            <EmptyState title={t.noRestaurants} />
+          ) : shown.length === 0 ? (
+            <EmptyState title={t.adminNoMatches} />
+          ) : (
+            <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(100%,400px),1fr))] gap-5 p-0">
+              {shown.map((r, i) => (
+                <RestaurantCard
+                  key={r.id}
+                  r={r}
+                  tint={TINTS[i % TINTS.length]}
+                  onPlan={(iso) => void act(() => api.setRestaurantStatus(r.id, r.is_active, iso))}
+                  onToggle={() => void act(() => api.setRestaurantStatus(r.id, !r.is_active, r.plan_expires_at))}
+                  onReset={() => setResetFor(r)}
+                />
+              ))}
+            </ul>
+          )}
+        </div>
+      </section>
 
       {adding && (
         <AddRestaurantModal
@@ -160,37 +367,212 @@ function RestaurantList() {
         />
       )}
 
-      <Modal
-        open={created !== null}
-        onClose={() => setCreated(null)}
-        title={t.restaurantCreatedTitle}
-      >
-        <dl className="flex flex-col gap-2">
-          <div>
-            <dt className="text-sm text-muted">{t.ownerEmail}</dt>
-            <dd className="font-semibold">{created?.ownerEmail}</dd>
-          </div>
-          <div>
-            <dt className="text-sm text-muted">{t.password}</dt>
-            <dd className="select-all rounded-lg bg-surface-2 px-3 py-2 font-mono text-lg font-bold tracking-wider">
-              {created?.tempPassword}
-            </dd>
-          </div>
-        </dl>
-        <p className="mt-3 text-sm text-muted">{t.tempPasswordNote}</p>
-      </Modal>
+      {created && <CreatedModal login={created} onClose={() => setCreated(null)} />}
 
       {resetFor && <ResetModal restaurant={resetFor} onClose={() => setResetFor(null)} />}
-    </>
+    </div>
   );
 }
+
+/* ---------- restaurant card ---------- */
+
+function RestaurantCard({
+  r,
+  tint,
+  onPlan,
+  onToggle,
+  onReset,
+}: {
+  r: Restaurant;
+  tint: string;
+  onPlan: (iso: string | null) => void;
+  onToggle: () => void;
+  onReset: () => void;
+}) {
+  const kind = kindOf(r);
+  const look = KIND_LOOK[kind];
+  const dateId = `plan-${r.id}`;
+  return (
+    <li
+      className={`flex min-w-0 flex-col gap-5 rounded-3xl border border-[#EFE9DD] bg-white p-6 shadow-[0_1px_2px_rgba(17,18,29,0.05),0_14px_34px_rgba(17,18,29,0.06)] ${
+        kind === 'suspended' ? 'opacity-[0.92]' : ''
+      }`}
+    >
+      <div className="flex items-start gap-3.5">
+        <div
+          className="grid size-[54px] flex-none place-items-center rounded-[17px] text-[22px] font-black text-[#11121D]"
+          style={{ background: tint }}
+          aria-hidden="true"
+        >
+          {r.name.trim().charAt(0).toUpperCase()}
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <h3 className="m-0 truncate text-xl leading-tight font-black">{r.name}</h3>
+          <span className="text-sm font-bold text-[#B4500A]">/{r.slug}</span>
+        </div>
+        <span className={`inline-flex flex-none items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-black tracking-wide uppercase ${look.pill}`}>
+          <span className={`size-1.5 rounded-full ${look.dot}`} />
+          {look.label}
+        </span>
+      </div>
+
+      <div className="flex flex-col gap-2.5 rounded-[18px] border border-[#F0EADF] bg-[#FAF7F1] p-4">
+        <div className="flex items-center justify-between gap-3">
+          <label htmlFor={dateId} className="text-xs font-black tracking-[0.06em] text-[#5B6072] uppercase">
+            {t.planUntil}
+          </label>
+          <span className={`text-[13px] font-extrabold ${look.note}`}>{planNote(r)}</span>
+        </div>
+        <input
+          id={dateId}
+          type="date"
+          defaultValue={r.plan_expires_at ? r.plan_expires_at.slice(0, 10) : ''}
+          onBlur={(e) => {
+            const v = e.target.value;
+            const iso = v ? new Date(`${v}T23:59:59+05:30`).toISOString() : null;
+            if ((r.plan_expires_at?.slice(0, 10) ?? '') !== v) onPlan(iso);
+          }}
+          className="h-11 w-full rounded-xl border border-[#E4DDCF] bg-white px-3 text-base font-extrabold text-[#151726]"
+        />
+        <div className="h-2 overflow-hidden rounded-full bg-[#ECE5D8]">
+          <div className={`h-full rounded-full ${look.bar}`} style={{ width: planBar(r) }} />
+        </div>
+      </div>
+
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={onReset}
+          aria-label={`${t.sendReset}: ${r.name}`}
+          className="h-[46px] flex-[1_1_0] rounded-[13px] bg-[#11121D] px-3 text-sm font-extrabold text-white hover:bg-[#23253A]"
+        >
+          {t.sendReset}
+        </button>
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-label={`${r.is_active ? t.suspend : t.activate}: ${r.name}`}
+          className={`h-[46px] flex-[1_1_0] rounded-[13px] border bg-white px-3 text-sm font-extrabold ${
+            r.is_active ? 'border-[#F3C7C2] text-[#B42318] hover:bg-[#FFF5F4]' : 'border-[#BFE3CB] text-[#14643A] hover:bg-[#F2FBF5]'
+          }`}
+        >
+          {r.is_active ? t.suspend : t.activate}
+        </button>
+      </div>
+    </li>
+  );
+}
+
+/* ---------- created popup ---------- */
+
+function CreatedModal({ login, onClose }: { login: CreatedLogin; onClose: () => void }) {
+  const toast = useToast();
+  const loginUrl = `${window.location.origin}/login`;
+  const allDetails = `${t.whatsAppIntro}\n\n${t.loginLink}: ${loginUrl}\n${t.ownerEmail}: ${login.ownerEmail}\n${t.tempPassword}: ${login.tempPassword}`;
+
+  async function copy(text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.show(t.copied);
+    } catch {
+      toast.show(t.genericError, 'error');
+    }
+  }
+
+  return (
+    <Modal open onClose={onClose} title={t.restaurantCreatedTitle}>
+      <div className="flex flex-col gap-5">
+        <div style={DARK_DOODLES} className="flex items-center gap-4 rounded-[20px] p-5">
+          <div className="grid size-16 flex-none place-items-center rounded-[20px] bg-[#CFE8FF] text-[28px] font-black text-[#11121D] shadow-[0_0_0_4px_rgba(255,255,255,0.08)]">
+            {login.restaurantName.trim().charAt(0).toUpperCase()}
+          </div>
+          <div className="flex min-w-0 flex-col gap-1">
+            <p className="m-0 text-2xl leading-tight font-black text-white">
+              {login.restaurantName} {t.restaurantIsLive}
+            </p>
+            <p className="m-0 text-sm font-semibold text-[#B9BCCB]">
+              /{login.slug} · {login.tableCount} {t.tablesWord}
+            </p>
+          </div>
+        </div>
+
+        <div className="rounded-[20px] border border-[#EFE8DB] bg-[#FAF7F1]">
+          <dl className="m-0 flex flex-col gap-3 p-4">
+            <div className="flex flex-wrap justify-between gap-x-3 gap-y-1">
+              <dt className="text-xs font-black tracking-[0.06em] text-[#5B6072] uppercase">{t.loginLink}</dt>
+              <dd className="m-0 text-sm font-bold break-all">{loginUrl}</dd>
+            </div>
+            <div className="flex flex-wrap justify-between gap-x-3 gap-y-1">
+              <dt className="text-xs font-black tracking-[0.06em] text-[#5B6072] uppercase">{t.ownerEmail}</dt>
+              <dd className="m-0 text-sm font-bold break-all">{login.ownerEmail}</dd>
+            </div>
+          </dl>
+          <div aria-hidden="true" className="mx-4 border-t-2 border-dashed border-[#E2D8C6]" />
+          <div className="flex flex-wrap items-center justify-between gap-3 p-4">
+            <div className="flex min-w-0 flex-col gap-1.5">
+              <span className="text-xs font-black tracking-[0.06em] text-[#8A3D06] uppercase">{t.tempPassword}</span>
+              <span className="font-mono text-2xl font-semibold tracking-wider text-[#11121D] select-all">
+                {login.tempPassword}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => void copy(login.tempPassword)}
+              className="inline-flex h-[46px] items-center gap-2 rounded-[13px] bg-[#11121D] px-4 text-sm font-extrabold text-white hover:bg-[#23253A]"
+            >
+              {t.copy}
+            </button>
+          </div>
+        </div>
+
+        <p className="m-0 rounded-[14px] bg-[#FFF4DB] px-3.5 py-3 text-sm leading-snug text-[#5C3B00]">
+          {t.tempPasswordNote}
+        </p>
+
+        <div className="flex flex-col gap-2.5">
+          <p className="m-0 text-xs font-black tracking-[0.06em] text-[#5B6072] uppercase">{t.nextSteps}</p>
+          <ol className="m-0 flex list-none flex-col gap-2 p-0">
+            {[t.nextStep1, t.nextStep2, t.nextStep3].map((step, i) => (
+              <li key={step} className="flex items-center gap-3 text-sm font-semibold">
+                <span className="grid size-[26px] flex-none place-items-center rounded-lg bg-[#FFE2C7] text-[13px] font-black text-[#8A3D06]">
+                  {i + 1}
+                </span>
+                {step}
+              </li>
+            ))}
+          </ol>
+        </div>
+
+        <div className="flex flex-wrap gap-2.5">
+          <a
+            href={`https://wa.me/?text=${encodeURIComponent(allDetails)}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex h-[54px] flex-[1.4_1_200px] items-center justify-center gap-2.5 rounded-[15px] bg-[#FF7A1A] text-[15px] font-black text-[#11121D] no-underline shadow-[0_10px_24px_rgba(255,122,26,0.30)] hover:bg-[#FF8A33]"
+          >
+            {t.sendWhatsApp}
+          </a>
+          <button
+            type="button"
+            onClick={() => void copy(allDetails)}
+            className="h-[54px] flex-[1_1_160px] rounded-[15px] border border-[#E4DDCF] bg-white text-sm font-extrabold text-[#151726] hover:bg-[#FAF7F1]"
+          >
+            {t.copyAll}
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+/* ---------- add restaurant (unchanged logic) ---------- */
 
 function AddRestaurantModal({
   onClose,
   onCreated,
 }: {
   onClose: () => void;
-  onCreated: (login: { ownerEmail: string; tempPassword: string }) => Promise<void>;
+  onCreated: (login: CreatedLogin) => Promise<void>;
 }) {
   const [form, setForm] = useState({
     restaurantName: '',
@@ -213,7 +595,13 @@ function AddRestaurantModal({
     setBusy(true);
     try {
       const res = await api.createRestaurant(parsed.data);
-      await onCreated(res);
+      await onCreated({
+        ownerEmail: res.ownerEmail,
+        tempPassword: res.tempPassword,
+        restaurantName: form.restaurantName.trim(),
+        slug: form.slug.trim(),
+        tableCount: form.tableCount.trim(),
+      });
     } catch (err) {
       const msg = friendlyError(err);
       setErrors(
@@ -263,6 +651,8 @@ function AddRestaurantModal({
     </Modal>
   );
 }
+
+/* ---------- reset password (unchanged logic) ---------- */
 
 function ResetModal({ restaurant, onClose }: { restaurant: Restaurant; onClose: () => void }) {
   const toast = useToast();

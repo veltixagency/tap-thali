@@ -63,6 +63,10 @@ Deno.serve(async (req: Request) => {
   if (!parsed.success) return fail(400, 'INPUT_INVALID');
   const input = parsed.data;
 
+    // Put this email on the guest list so the signup lock lets it in.
+  const { error: allowError } = await admin.rpc('allow_signup', { p_email: input.ownerEmail });
+  if (allowError) return fail(500, 'SERVER_ERROR');
+  
   // 4. Create the owner's login.
   const tempPassword = generateTempPassword();
   const { data: created, error: createError } = await admin.auth.admin.createUser({
