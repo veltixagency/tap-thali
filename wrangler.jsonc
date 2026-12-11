@@ -4,7 +4,7 @@
 // gets index.html. dist/_headers (security headers + CSP) is applied by Cloudflare.
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
-  "name": "tap-thali",
+  "name": "tapthali",
   "compatibility_date": "2026-12-01",
   "assets": {
     "directory": "./dist",
