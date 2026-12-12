@@ -1,21 +1,21 @@
-import { useState } from "react";
-import { upiLink } from "../lib/billing";
-import type { CartLine } from "../lib/cart";
-import type { Bill, BillRound } from "../lib/customer";
-import { formatRupees } from "../lib/format";
-import { downloadReceipt, type ReceiptRestaurant } from "../lib/receipt";
-import { t } from "../lib/strings";
-import { Badge, Button } from "../ui";
-import { RateCard } from "./RateCard";
+import { useState } from 'react';
+import { upiLink } from '../lib/billing';
+import type { CartLine } from '../lib/cart';
+import type { Bill, BillRound } from '../lib/customer';
+import { formatRupees } from '../lib/format';
+import { downloadReceipt, type ReceiptRestaurant } from '../lib/receipt';
+import { t } from '../lib/strings';
+import { Badge, Button } from '../ui';
+import { RateCard } from './RateCard';
 
-const ROUND_TEXT: Record<BillRound["status"], string> = {
+const ROUND_TEXT: Record<BillRound['status'], string> = {
   pending: t.orderWaiting,
   accepted: t.orderAccepted,
   rejected: t.orderRejected,
   expired: t.orderExpired,
   cancelled: t.orderCancelled,
 };
-const ROUND_SHORT: Record<BillRound["status"], string> = {
+const ROUND_SHORT: Record<BillRound['status'], string> = {
   pending: t.roundWaiting,
   accepted: t.accepted,
   rejected: t.rejected,
@@ -23,26 +23,16 @@ const ROUND_SHORT: Record<BillRound["status"], string> = {
   cancelled: t.roundCancelled,
 };
 const ROUND_TONE = {
-  pending: "warning",
-  accepted: "success",
-  rejected: "danger",
-  expired: "neutral",
-  cancelled: "neutral",
+  pending: 'warning',
+  accepted: 'success',
+  rejected: 'danger',
+  expired: 'neutral',
+  cancelled: 'neutral',
 } as const;
 
-function Row({
-  label,
-  value,
-  strong,
-}: {
-  label: string;
-  value: string;
-  strong?: boolean;
-}) {
+function Row({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
   return (
-    <div
-      className={`flex justify-between ${strong ? "text-lg font-extrabold" : "text-[15px]"}`}
-    >
+    <div className={`flex justify-between ${strong ? 'text-lg font-extrabold' : 'text-[15px]'}`}>
       <span>{label}</span>
       <span className="tabular-nums">{value}</span>
     </div>
@@ -54,17 +44,10 @@ export function BillTotals({ bill }: { bill: Bill }) {
     <div className="flex flex-col gap-0.5">
       <Row label={t.subtotal} value={formatRupees(bill.subtotal)} />
       {bill.discount_total > 0 && (
-        <Row
-          label={t.discount}
-          value={`− ${formatRupees(bill.discount_total)}`}
-        />
+        <Row label={t.discount} value={`− ${formatRupees(bill.discount_total)}`} />
       )}
-      {bill.tax_total > 0 && (
-        <Row label={t.tax} value={formatRupees(bill.tax_total)} />
-      )}
-      {bill.round_off !== 0 && (
-        <Row label={t.roundOff} value={formatRupees(bill.round_off)} />
-      )}
+      {bill.tax_total > 0 && <Row label={t.tax} value={formatRupees(bill.tax_total)} />}
+      {bill.round_off !== 0 && <Row label={t.roundOff} value={formatRupees(bill.round_off)} />}
       <div className="my-1.5 border-t-2 border-dashed border-line" />
       <Row label={t.grandTotal} value={formatRupees(bill.grand_total)} strong />
     </div>
@@ -94,9 +77,7 @@ function Rounds({
               </span>
               {t.round} {r.round_no}
               {!r.is_mine && (
-                <span className="ml-2 text-sm font-medium text-muted">
-                  {t.others}
-                </span>
+                <span className="ml-2 text-sm font-medium text-muted">{t.others}</span>
               )}
             </p>
             <Badge tone={ROUND_TONE[r.status]}>{ROUND_SHORT[r.status]}</Badge>
@@ -105,38 +86,32 @@ function Rounds({
             {r.items.map((i) => (
               <li
                 key={i.id}
-                className={`flex justify-between gap-3 text-[15px] ${i.status !== "active" || r.status !== "accepted" ? "text-muted" : ""}`}
+                className={`flex justify-between gap-3 text-[15px] ${i.status !== 'active' || r.status !== 'accepted' ? 'text-muted' : ''}`}
               >
-                <span className={i.status !== "active" ? "line-through" : ""}>
+                <span className={i.status !== 'active' ? 'line-through' : ''}>
                   {i.qty} × {i.name}
                   {i.modifiers.length > 0 && (
                     <span className="text-sm text-muted">
-                      {" "}
-                      · {i.modifiers.map((m) => m.name).join(", ")}
+                      {' '}
+                      · {i.modifiers.map((m) => m.name).join(', ')}
                     </span>
                   )}
                 </span>
                 <span className="shrink-0 tabular-nums">
-                  {i.status === "not_served"
+                  {i.status === 'not_served'
                     ? t.notServed
-                    : i.status === "cancelled" && r.status === "accepted"
+                    : i.status === 'cancelled' && r.status === 'accepted'
                       ? t.removedItem
                       : formatRupees(i.line_total)}
                 </span>
               </li>
             ))}
           </ul>
-          {r.status === "rejected" && r.reject_reason && (
-            <p className="mt-1 text-sm font-bold text-danger">
-              {r.reject_reason}
-            </p>
+          {r.status === 'rejected' && r.reject_reason && (
+            <p className="mt-1 text-sm font-bold text-danger">{r.reject_reason}</p>
           )}
-          {r.is_mine && r.note && (
-            <p className="mt-1 text-sm text-muted">“{r.note}”</p>
-          )}
-          {r.status === "accepted" && (
-            <CancelAsk round={r} onAsk={onAskCancel} />
-          )}
+          {r.is_mine && r.note && <p className="mt-1 text-sm text-muted">“{r.note}”</p>}
+          {r.status === 'accepted' && <CancelAsk round={r} onAsk={onAskCancel} />}
         </li>
       ))}
     </ul>
@@ -152,10 +127,7 @@ function Progress({ step }: { step: number }) {
         const done = i < step;
         const now = i === step;
         return (
-          <li
-            key={label}
-            className="relative flex flex-1 flex-col items-center gap-1"
-          >
+          <li key={label} className="relative flex flex-1 flex-col items-center gap-1">
             {i > 0 && (
               <span
                 aria-hidden
@@ -163,24 +135,24 @@ function Progress({ step }: { step: number }) {
               >
                 <span
                   className="block h-full rounded-full bg-[#ffb21e] transition-[width] duration-700 ease-out"
-                  style={{ width: i <= step ? "100%" : "0%" }}
+                  style={{ width: i <= step ? '100%' : '0%' }}
                 />
               </span>
             )}
             <span
               className={`relative z-10 grid h-8 w-8 place-items-center rounded-full text-xs font-extrabold transition ${
                 done
-                  ? "bg-[#ffb21e] text-[#1b1b23]"
+                  ? 'bg-[#ffb21e] text-[#1b1b23]'
                   : now
-                    ? "bg-[#1b1b23] text-white ring-4 ring-[#ffb21e]/40"
-                    : "bg-surface-2 text-muted"
+                    ? 'bg-[#1b1b23] text-white ring-4 ring-[#ffb21e]/40'
+                    : 'bg-surface-2 text-muted'
               }`}
             >
-              {done ? "✓" : i + 1}
+              {done ? '✓' : i + 1}
             </span>
             <span
-              className={`text-[11px] font-bold ${done || now ? "text-ink" : "text-muted"}`}
-              aria-current={now ? "step" : undefined}
+              className={`text-[11px] font-bold ${done || now ? 'text-ink' : 'text-muted'}`}
+              aria-current={now ? 'step' : undefined}
             >
               {label}
             </span>
@@ -192,13 +164,10 @@ function Progress({ step }: { step: number }) {
 }
 
 /** Round icon for the status card: pulsing for waiting, a drawn tick when accepted. */
-function StatusIcon({ tone }: { tone: "wait" | "ok" | "off" }) {
-  if (tone === "wait")
+function StatusIcon({ tone }: { tone: 'wait' | 'ok' | 'off' }) {
+  if (tone === 'wait')
     return (
-      <span
-        aria-hidden
-        className="relative grid h-14 w-14 shrink-0 place-items-center"
-      >
+      <span aria-hidden className="relative grid h-14 w-14 shrink-0 place-items-center">
         <span className="guest-ring absolute inset-0 rounded-full bg-[#ffb21e]" />
         <span className="relative grid h-14 w-14 place-items-center rounded-full bg-[#ffb21e] text-[#1b1b23]">
           <svg
@@ -214,7 +183,7 @@ function StatusIcon({ tone }: { tone: "wait" | "ok" | "off" }) {
         </span>
       </span>
     );
-  if (tone === "ok")
+  if (tone === 'ok')
     return (
       <span
         aria-hidden
@@ -253,22 +222,22 @@ function CancelAsk({
   onAsk?: (orderId: string, note: string) => Promise<boolean>;
 }) {
   const [open, setOpen] = useState(false);
-  const [note, setNote] = useState("");
+  const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
 
   if (r.cancel_requested_at) {
     const text =
-      r.cancel_result === "allowed"
+      r.cancel_result === 'allowed'
         ? t.cancelGuestAllowed
-        : r.cancel_result === "kept"
+        : r.cancel_result === 'kept'
           ? t.cancelGuestKept
           : t.cancelGuestWaiting;
     const tone =
-      r.cancel_result === "allowed"
-        ? "bg-success-soft text-success"
-        : r.cancel_result === "kept"
-          ? "bg-surface-2 text-ink-2"
-          : "bg-warning-soft text-warning";
+      r.cancel_result === 'allowed'
+        ? 'bg-success-soft text-success'
+        : r.cancel_result === 'kept'
+          ? 'bg-surface-2 text-ink-2'
+          : 'bg-warning-soft text-warning';
     return (
       <p
         data-testid="cancel-status"
@@ -278,8 +247,7 @@ function CancelAsk({
       </p>
     );
   }
-  if (!onAsk || !r.is_mine || !r.items.some((i) => i.status === "active"))
-    return null;
+  if (!onAsk || !r.is_mine || !r.items.some((i) => i.status === 'active')) return null;
 
   if (!open)
     return (
@@ -350,23 +318,20 @@ export function OrderView({
   cancelling: boolean;
   requesting: boolean;
 }) {
-  const rounds = [...(bill?.rounds ?? [])].sort(
-    (a, b) => b.round_no - a.round_no,
-  );
+  const rounds = [...(bill?.rounds ?? [])].sort((a, b) => b.round_no - a.round_no);
   const latestMine = rounds.find((r) => r.is_mine);
-  const hasAccepted = rounds.some((r) => r.status === "accepted");
-  const hasPending = rounds.some((r) => r.status === "pending");
-  const closed =
-    bill && (bill.status === "paid" || bill.status === "unpaid_closed");
+  const hasAccepted = rounds.some((r) => r.status === 'accepted');
+  const hasPending = rounds.some((r) => r.status === 'pending');
+  const closed = bill && (bill.status === 'paid' || bill.status === 'unpaid_closed');
 
   if (bill && closed) {
     return (
       <div className="flex flex-col gap-3">
         <div
           role="status"
-          className={`guest-up relative flex flex-col items-center gap-1 overflow-hidden rounded-[1.75rem] p-6 text-center ${bill.status === "paid" ? "bg-linear-to-b from-success-soft to-surface" : "bg-surface-2"}`}
+          className={`guest-up relative flex flex-col items-center gap-1 overflow-hidden rounded-[1.75rem] p-6 text-center ${bill.status === 'paid' ? 'bg-linear-to-b from-success-soft to-surface' : 'bg-surface-2'}`}
         >
-          {bill.status === "paid" && (
+          {bill.status === 'paid' && (
             <>
               {/* confetti dots (decoration) */}
               <svg
@@ -375,13 +340,13 @@ export function OrderView({
                 className="pointer-events-none absolute inset-x-0 top-0 h-28 w-full"
               >
                 {[
-                  [30, 20, "#ffb21e"],
-                  [70, 60, "#f25c54"],
-                  [110, 18, "#1c64b5"],
-                  [190, 24, "#ffb21e"],
-                  [235, 62, "#1e7a44"],
-                  [270, 20, "#f25c54"],
-                  [150, 70, "#ffd36e"],
+                  [30, 20, '#ffb21e'],
+                  [70, 60, '#f25c54'],
+                  [110, 18, '#1c64b5'],
+                  [190, 24, '#ffb21e'],
+                  [235, 62, '#1e7a44'],
+                  [270, 20, '#f25c54'],
+                  [150, 70, '#ffd36e'],
                 ].map(([x, y, c]) => (
                   <rect
                     key={`${x}`}
@@ -401,30 +366,22 @@ export function OrderView({
             </>
           )}
           <p className="text-xl font-extrabold" data-testid="order-status">
-            {bill.status === "paid" ? t.paidThanks : t.closedUnpaidTitle}
+            {bill.status === 'paid' ? t.paidThanks : t.closedUnpaidTitle}
           </p>
-          {bill.status === "paid" && (
-            <p className="text-[15px] text-muted">{t.paidBody}</p>
-          )}
-          {bill.status === "paid" && (
-            <ReceiptLink bill={bill} restaurant={restaurant} />
-          )}
+          {bill.status === 'paid' && <p className="text-[15px] text-muted">{t.paidBody}</p>}
+          {bill.status === 'paid' && <ReceiptLink bill={bill} restaurant={restaurant} />}
         </div>
-        {bill.status === "paid" && (
-          <RateCard
-            sessionId={bill.id}
-            mine={myRating}
-            onSaved={() => onRated?.()}
-          />
+        {bill.status === 'paid' && (
+          <RateCard sessionId={bill.id} mine={myRating} onSaved={() => onRated?.()} />
         )}
-        <Progress step={bill.status === "paid" ? 4 : 3} />
+        <Progress step={bill.status === 'paid' ? 4 : 3} />
         <div className="guest-up rounded-3xl border border-line/70 bg-surface p-4 shadow-card">
           <p className="mb-2 font-extrabold">
             {t.billNo} #{bill.bill_no} · {t.table} {bill.table_number}
           </p>
           <BillTotals bill={bill} />
         </div>
-        <Rounds rounds={rounds.filter((r) => r.status === "accepted")} />
+        <Rounds rounds={rounds.filter((r) => r.status === 'accepted')} />
         <Button block variant="secondary" onClick={onAddMore}>
           {t.orderAgain}
         </Button>
@@ -441,23 +398,13 @@ export function OrderView({
         >
           <p className="text-lg font-extrabold text-warning">{t.queuedTitle}</p>
           <p className="text-[15px] text-ink">{t.queuedBody}</p>
-          <p className="mt-1 text-[15px]">
-            {queued.map((l) => `${l.qty} × ${l.name}`).join(", ")}
-          </p>
+          <p className="mt-1 text-[15px]">{queued.map((l) => `${l.qty} × ${l.name}`).join(', ')}</p>
         </div>
       )}
 
       <Progress
         step={
-          queued
-            ? 0
-            : bill?.status === "bill_requested"
-              ? 3
-              : hasAccepted
-                ? 2
-                : latestMine
-                  ? 1
-                  : 0
+          queued ? 0 : bill?.status === 'bill_requested' ? 3 : hasAccepted ? 2 : latestMine ? 1 : 0
         }
       />
 
@@ -466,31 +413,28 @@ export function OrderView({
           role="status"
           aria-live="polite"
           className={`guest-up flex flex-col gap-3 rounded-[1.75rem] border p-4 shadow-card ${
-            latestMine.status === "accepted"
-              ? "border-success/30 bg-linear-to-br from-success-soft to-surface"
-              : latestMine.status === "pending"
-                ? "border-[#ffb21e]/50 bg-linear-to-br from-primary-soft to-surface"
-                : "border-line bg-surface-2"
+            latestMine.status === 'accepted'
+              ? 'border-success/30 bg-linear-to-br from-success-soft to-surface'
+              : latestMine.status === 'pending'
+                ? 'border-[#ffb21e]/50 bg-linear-to-br from-primary-soft to-surface'
+                : 'border-line bg-surface-2'
           }`}
         >
           <div className="flex items-center gap-3">
             <StatusIcon
               tone={
-                latestMine.status === "pending"
-                  ? "wait"
-                  : latestMine.status === "accepted"
-                    ? "ok"
-                    : "off"
+                latestMine.status === 'pending'
+                  ? 'wait'
+                  : latestMine.status === 'accepted'
+                    ? 'ok'
+                    : 'off'
               }
             />
-            <p
-              className="text-lg font-extrabold leading-tight"
-              data-testid="order-status"
-            >
+            <p className="text-lg font-extrabold leading-tight" data-testid="order-status">
               {ROUND_TEXT[latestMine.status]}
             </p>
           </div>
-          {latestMine.status === "pending" && (
+          {latestMine.status === 'pending' && (
             <div className="flex items-center justify-between gap-2">
               <p className="text-sm text-muted">{t.orderWaitingBody}</p>
               <Button
@@ -505,9 +449,7 @@ export function OrderView({
         </div>
       )}
 
-      {rounds.length > 0 && (
-        <Rounds rounds={rounds} onAskCancel={onAskCancel} />
-      )}
+      {rounds.length > 0 && <Rounds rounds={rounds} onAskCancel={onAskCancel} />}
 
       {bill && hasAccepted && (
         <div className="guest-up relative overflow-hidden rounded-3xl border border-line/70 bg-surface p-4 shadow-card">
@@ -519,7 +461,7 @@ export function OrderView({
             {t.yourBill} · {t.billNo} #{bill.bill_no}
           </h2>
           <BillTotals bill={bill} />
-          {bill.status === "bill_requested" ? (
+          {bill.status === 'bill_requested' ? (
             <div className="mt-3 flex flex-col gap-2">
               <p role="status" className="text-[15px] font-bold text-success">
                 {t.billRequested}
@@ -543,9 +485,7 @@ export function OrderView({
                   {t.payViaUpi} · {formatRupees(bill.upi.amount)}
                 </a>
               )}
-              <p className="text-center text-sm text-muted">
-                {t.orScanCounter}
-              </p>
+              <p className="text-center text-sm text-muted">{t.orScanCounter}</p>
             </div>
           ) : (
             <div className="mt-3">
@@ -558,9 +498,7 @@ export function OrderView({
               >
                 {t.requestBill}
               </Button>
-              {hasPending && (
-                <p className="mt-1 text-sm text-muted">{t.waitForPending}</p>
-              )}
+              {hasPending && <p className="mt-1 text-sm text-muted">{t.waitForPending}</p>}
             </div>
           )}
         </div>
@@ -574,13 +512,7 @@ export function OrderView({
 }
 
 /** Small text link under "Paid, thank you!" that downloads the receipt image. */
-function ReceiptLink({
-  bill,
-  restaurant,
-}: {
-  bill: Bill;
-  restaurant: ReceiptRestaurant;
-}) {
+function ReceiptLink({ bill, restaurant }: { bill: Bill; restaurant: ReceiptRestaurant }) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   return (

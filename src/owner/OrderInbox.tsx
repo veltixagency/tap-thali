@@ -1,12 +1,12 @@
-import { formatRupees } from "../lib/format";
+import { formatRupees } from '../lib/format';
 import {
   isLate,
   LATE_AFTER_MIN,
   waitedMinutes,
   type CancelRequest,
   type PendingOrder,
-} from "../lib/live";
-import { t } from "../lib/strings";
+} from '../lib/live';
+import { t } from '../lib/strings';
 
 /**
  * The order inbox: every waiting order as a card, oldest first.
@@ -96,11 +96,10 @@ export function OrderInbox({
                 </p>
                 <p className="mt-1 text-base font-extrabold">
                   {t.table} {c.table_number}
-                  {c.table_label ? ` (${c.table_label})` : ""} · {t.round}{" "}
-                  {c.round_no}
+                  {c.table_label ? ` (${c.table_label})` : ''} · {t.round} {c.round_no}
                 </p>
                 <p className="mt-1 text-sm text-ink-2">
-                  {c.items.map((i) => `${i.qty} × ${i.name}`).join(", ")} ·{" "}
+                  {c.items.map((i) => `${i.qty} × ${i.name}`).join(', ')} ·{' '}
                   <b className="tabular-nums">{formatRupees(total)}</b>
                 </p>
                 {c.note && (
@@ -109,8 +108,7 @@ export function OrderInbox({
                   </p>
                 )}
                 <p className="mt-1 text-xs font-semibold text-muted">
-                  {waitedMinutes(c.requested_at, now)} {t.minutes} ·{" "}
-                  {t.cancelAskHelp}
+                  {waitedMinutes(c.requested_at, now)} {t.minutes} · {t.cancelAskHelp}
                 </p>
                 {canDecideCancel ? (
                   <div className="mt-3 grid grid-cols-2 gap-2">
@@ -183,18 +181,16 @@ function InboxCard({
   return (
     <li
       data-testid={`inbox-${o.id}`}
-      data-late={late ? "yes" : "no"}
+      data-late={late ? 'yes' : 'no'}
       className={`inbox-card flex flex-col rounded-3xl border-2 p-3.5 ${
-        late
-          ? "inbox-late border-danger bg-[#fff6f5]"
-          : "inbox-new border-[#ffb21e] bg-surface"
+        late ? 'inbox-late border-danger bg-[#fff6f5]' : 'inbox-new border-[#ffb21e] bg-surface'
       }`}
     >
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-2.5">
           <span
             className={`grid h-11 w-11 shrink-0 place-items-center rounded-2xl text-lg font-extrabold ${
-              late ? "bg-danger text-white" : "bg-primary-soft text-accent-text"
+              late ? 'bg-danger text-white' : 'bg-primary-soft text-accent-text'
             }`}
           >
             {o.table_number}
@@ -202,7 +198,7 @@ function InboxCard({
           <span>
             <span className="block text-base font-extrabold leading-tight">
               {t.table} {o.table_number}
-              {o.table_label ? ` (${o.table_label})` : ""}
+              {o.table_label ? ` (${o.table_label})` : ''}
             </span>
             <span className="block text-xs font-bold text-muted">
               #{rank} · {t.round} {o.round_no}
@@ -211,7 +207,7 @@ function InboxCard({
         </div>
         <span
           className={`rounded-full px-2.5 py-1 text-xs font-extrabold tabular-nums ${
-            late ? "bg-danger text-white" : "bg-surface-2 text-ink"
+            late ? 'bg-danger text-white' : 'bg-surface-2 text-ink'
           }`}
         >
           {mins < 1 ? t.justNow : `${mins} ${t.minutes}`}
@@ -224,10 +220,7 @@ function InboxCard({
             <span className="min-w-0 truncate">
               <b>{i.qty} ×</b> {i.name}
               {i.modifiers.length > 0 && (
-                <span className="text-muted">
-                  {" "}
-                  + {i.modifiers.map((m) => m.name).join(", ")}
-                </span>
+                <span className="text-muted"> + {i.modifiers.map((m) => m.name).join(', ')}</span>
               )}
             </span>
           </li>
@@ -244,13 +237,11 @@ function InboxCard({
           <b>{t.noteFromCustomer}:</b> {o.note}
         </p>
       )}
-      {o.geo_status === "far" && (
+      {o.geo_status === 'far' && (
         <p className="mt-1.5 rounded-xl bg-[#fde8e8] px-2.5 py-1.5 text-xs font-extrabold text-[#a3251d]">
           ⚠ {t.locationFar}
-          {o.geo_distance_m !== null
-            ? ` · ${(o.geo_distance_m / 1000).toFixed(1)} km`
-            : ""}{" "}
-          · {t.farCheck}
+          {o.geo_distance_m !== null ? ` · ${(o.geo_distance_m / 1000).toFixed(1)} km` : ''} ·{' '}
+          {t.farCheck}
         </p>
       )}
 
@@ -262,9 +253,7 @@ function InboxCard({
         >
           {t.inboxDetails}
         </button>
-        <span className="text-base font-extrabold tabular-nums">
-          {formatRupees(total)}
-        </span>
+        <span className="text-base font-extrabold tabular-nums">{formatRupees(total)}</span>
       </div>
 
       <div className="mt-2 grid grid-cols-[1fr_1.6fr] gap-2">

@@ -1,8 +1,8 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { formatRupees } from "../lib/format";
-import type { PendingOrder } from "../lib/live";
-import { t } from "../lib/strings";
-import { Button, ConfirmDialog, Input, Modal } from "../ui";
+import { useEffect, useState, type ReactNode } from 'react';
+import { formatRupees } from '../lib/format';
+import type { PendingOrder } from '../lib/live';
+import { t } from '../lib/strings';
+import { Button, ConfirmDialog, Input, Modal } from '../ui';
 
 /** Small drawing for the popup header: an order ticket and a ringing service bell. */
 function PopupArt() {
@@ -24,12 +24,7 @@ function PopupArt() {
       </g>
       <ellipse cx="88" cy="86" rx="26" ry="4" fill="#1b1b23" opacity="0.12" />
       <rect x="64" y="76" width="48" height="6" rx="3" fill="#1b1b23" />
-      <path
-        d="M68 76a20 20 0 0 1 40 0z"
-        fill="#ffd36e"
-        stroke="#1b1b23"
-        strokeWidth="2.2"
-      />
+      <path d="M68 76a20 20 0 0 1 40 0z" fill="#ffd36e" stroke="#1b1b23" strokeWidth="2.2" />
       <circle cx="88" cy="53" r="3.5" fill="#1b1b23" />
       <path
         d="M66 44l-6-6M110 44l6-6M88 38v-9"
@@ -44,17 +39,17 @@ function PopupArt() {
 
 function Pill({
   children,
-  tone = "white",
+  tone = 'white',
 }: {
   children: ReactNode;
-  tone?: "white" | "dark" | "warn";
+  tone?: 'white' | 'dark' | 'warn';
 }) {
   const cls =
-    tone === "dark"
-      ? "bg-[#1b1b23] text-white"
-      : tone === "warn"
-        ? "bg-[#fde8e8] text-[#a3251d]"
-        : "bg-white/85 text-[#1b1b23]";
+    tone === 'dark'
+      ? 'bg-[#1b1b23] text-white'
+      : tone === 'warn'
+        ? 'bg-[#fde8e8] text-[#a3251d]'
+        : 'bg-white/85 text-[#1b1b23]';
   return (
     <span
       className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-extrabold shadow-sm ${cls}`}
@@ -110,7 +105,7 @@ export function OrderPopup({
 }) {
   const [removed, setRemoved] = useState<Set<string>>(new Set());
   const [rejecting, setRejecting] = useState(startRejecting);
-  const [reason, setReason] = useState("");
+  const [reason, setReason] = useState('');
   const [confirmBlock, setConfirmBlock] = useState(false);
   const [now, setNow] = useState(() => Date.now());
 
@@ -122,16 +117,16 @@ export function OrderPopup({
   const keep = order.items.filter((i) => !removed.has(i.id));
   const total2 = keep.reduce((s, i) => s + i.line_total, 0);
   const geo =
-    order.geo_status === "inside"
-      ? { tone: "success" as const, text: t.locationInside }
-      : order.geo_status === "far"
+    order.geo_status === 'inside'
+      ? { tone: 'success' as const, text: t.locationInside }
+      : order.geo_status === 'far'
         ? {
-            tone: "danger" as const,
-            text: `${t.locationFar}${order.geo_distance_m !== null ? ` · ${(order.geo_distance_m / 1000).toFixed(1)} km` : ""}`,
+            tone: 'danger' as const,
+            text: `${t.locationFar}${order.geo_distance_m !== null ? ` · ${(order.geo_distance_m / 1000).toFixed(1)} km` : ''}`,
           }
-        : { tone: "neutral" as const, text: t.locationUnknown };
+        : { tone: 'neutral' as const, text: t.locationUnknown };
 
-  const title = `${t.newOrder} · ${t.table} ${order.table_number}${order.table_label ? ` (${order.table_label})` : ""}`;
+  const title = `${t.newOrder} · ${t.table} ${order.table_number}${order.table_label ? ` (${order.table_label})` : ''}`;
 
   return (
     <>
@@ -151,11 +146,7 @@ export function OrderPopup({
                   {position} {t.orderOf} {total}
                 </Pill>
               )}
-              <Pill
-                tone={
-                  minutesSince(order.placed_at, now) >= 5 ? "warn" : "white"
-                }
-              >
+              <Pill tone={minutesSince(order.placed_at, now) >= 5 ? 'warn' : 'white'}>
                 <Glyph d="M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z" />
                 {t.waitingFor} {minutesSince(order.placed_at, now)} {t.minutes}
               </Pill>
@@ -168,9 +159,7 @@ export function OrderPopup({
               <Button
                 variant="secondary"
                 block
-                onClick={() =>
-                  startRejecting ? onClose() : setRejecting(false)
-                }
+                onClick={() => (startRejecting ? onClose() : setRejecting(false))}
               >
                 {t.back}
               </Button>
@@ -185,18 +174,10 @@ export function OrderPopup({
             </>
           ) : (
             <>
-              <Button
-                variant="secondary"
-                block
-                onClick={() => setRejecting(true)}
-              >
+              <Button variant="secondary" block onClick={() => setRejecting(true)}>
                 {t.reject}
               </Button>
-              <Button
-                block
-                onClick={() => onAccept([...removed])}
-                disabled={keep.length === 0}
-              >
+              <Button block onClick={() => onAccept([...removed])} disabled={keep.length === 0}>
                 {t.accept}
               </Button>
             </>
@@ -207,13 +188,13 @@ export function OrderPopup({
           {rejecting ? (
             <div className="flex flex-col gap-3">
               <div className="flex flex-wrap gap-2">
-                {t.rejectReasons.split("|").map((r) => (
+                {t.rejectReasons.split('|').map((r) => (
                   <button
                     key={r}
                     type="button"
                     onClick={() => setReason(r)}
                     aria-pressed={reason === r}
-                    className={`min-h-11 rounded-full px-4 text-sm font-bold ${reason === r ? "bg-navy text-on-navy" : "bg-surface-2 text-ink"}`}
+                    className={`min-h-11 rounded-full px-4 text-sm font-bold ${reason === r ? 'bg-navy text-on-navy' : 'bg-surface-2 text-ink'}`}
                   >
                     {r}
                   </button>
@@ -229,9 +210,7 @@ export function OrderPopup({
           ) : (
             <>
               <fieldset>
-                <legend className="mb-2.5 text-sm font-semibold text-muted">
-                  {t.untickHelp}
-                </legend>
+                <legend className="mb-2.5 text-sm font-semibold text-muted">{t.untickHelp}</legend>
                 <ul className="flex flex-col gap-2">
                   {order.items.map((i) => {
                     const on = !removed.has(i.id);
@@ -240,8 +219,8 @@ export function OrderPopup({
                         <label
                           className={`flex min-h-14 cursor-pointer items-center gap-3 rounded-2xl border px-3 py-2.5 shadow-sm transition ${
                             on
-                              ? "border-[#ffb21e]/60 bg-linear-to-r from-primary-soft/70 to-surface"
-                              : "border-dashed border-line bg-surface-2 opacity-60"
+                              ? 'border-[#ffb21e]/60 bg-linear-to-r from-primary-soft/70 to-surface'
+                              : 'border-dashed border-line bg-surface-2 opacity-60'
                           }`}
                         >
                           <input
@@ -259,13 +238,13 @@ export function OrderPopup({
                           />
                           <span className="flex-1">
                             <span
-                              className={`block text-base font-bold ${on ? "" : "line-through"}`}
+                              className={`block text-base font-bold ${on ? '' : 'line-through'}`}
                             >
                               {i.qty} × {i.name}
                             </span>
                             {i.modifiers.length > 0 && (
                               <span className="block text-sm text-muted">
-                                + {i.modifiers.map((m) => m.name).join(", ")}
+                                + {i.modifiers.map((m) => m.name).join(', ')}
                               </span>
                             )}
                           </span>
@@ -280,22 +259,18 @@ export function OrderPopup({
               </fieldset>
               <p className="flex items-center justify-between rounded-2xl border-2 border-dashed border-[#ffb21e]/60 px-4 py-3 text-lg font-extrabold">
                 <span>{t.subtotal}</span>
-                <span className="tabular-nums text-accent-text">
-                  {formatRupees(total2)}
-                </span>
+                <span className="tabular-nums text-accent-text">{formatRupees(total2)}</span>
               </p>
               {(order.customer_name || order.note) && (
                 <div className="flex flex-col gap-1 rounded-2xl border border-line/70 bg-surface p-3 text-base shadow-sm">
                   {order.customer_name && (
                     <p>
-                      <span className="font-bold">{t.customerLabel}:</span>{" "}
-                      {order.customer_name}
+                      <span className="font-bold">{t.customerLabel}:</span> {order.customer_name}
                     </p>
                   )}
                   {order.note && (
                     <p data-testid="order-note">
-                      <span className="font-bold">{t.noteFromCustomer}:</span>{" "}
-                      {order.note}
+                      <span className="font-bold">{t.noteFromCustomer}:</span> {order.note}
                     </p>
                   )}
                 </div>
@@ -308,11 +283,11 @@ export function OrderPopup({
                   </dt>
                   <dd
                     className={`text-sm font-extrabold leading-tight ${
-                      geo.tone === "success"
-                        ? "text-success"
-                        : geo.tone === "danger"
-                          ? "text-danger"
-                          : "text-ink-2"
+                      geo.tone === 'success'
+                        ? 'text-success'
+                        : geo.tone === 'danger'
+                          ? 'text-danger'
+                          : 'text-ink-2'
                     }`}
                   >
                     {geo.text}
@@ -323,20 +298,16 @@ export function OrderPopup({
                     <Glyph d="M8 2h8a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM11 18h2" />
                     {t.phonesAtTable}
                   </dt>
-                  <dd className="text-base font-extrabold">
-                    {order.device_count}
-                  </dd>
+                  <dd className="text-base font-extrabold">{order.device_count}</dd>
                 </div>
                 <div
-                  className={`col-span-2 flex flex-col gap-1 rounded-2xl p-2.5 sm:col-span-1 ${order.device_orders_today >= 8 ? "bg-warning-soft" : "bg-surface-2/80"}`}
+                  className={`col-span-2 flex flex-col gap-1 rounded-2xl p-2.5 sm:col-span-1 ${order.device_orders_today >= 8 ? 'bg-warning-soft' : 'bg-surface-2/80'}`}
                 >
                   <dt className="flex items-center gap-1 font-bold text-muted">
                     <Glyph d="M4 19V5M4 19h16M8 15v-4M12 15V8M16 15v-6" />
                     {t.ordersToday}
                   </dt>
-                  <dd className="text-base font-extrabold">
-                    {order.device_orders_today}
-                  </dd>
+                  <dd className="text-base font-extrabold">{order.device_orders_today}</dd>
                 </div>
               </dl>
               <button

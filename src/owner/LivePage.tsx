@@ -1,14 +1,7 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
-import { Link } from "react-router-dom";
-import { useAuth } from "../lib/auth";
-import { formatRupees } from "../lib/format";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
+import { useAuth } from '../lib/auth';
+import { formatRupees } from '../lib/format';
 import {
   cachedBoard,
   fetchBoard,
@@ -26,13 +19,13 @@ import {
   type LiveCall,
   type PendingOrder,
   type TableState,
-} from "../lib/live";
-import { newId, useOnline } from "../lib/net";
-import { enablePush } from "../lib/push";
-import { ownerOutbox, type OutboxAction } from "../lib/outbox";
-import { BillSheet } from "./BillSheet";
-import { t } from "../lib/strings";
-import { fetchAnalytics, istDate, type Analytics } from "../lib/billing";
+} from '../lib/live';
+import { newId, useOnline } from '../lib/net';
+import { enablePush } from '../lib/push';
+import { ownerOutbox, type OutboxAction } from '../lib/outbox';
+import { BillSheet } from './BillSheet';
+import { t } from '../lib/strings';
+import { fetchAnalytics, istDate, type Analytics } from '../lib/billing';
 import {
   Card,
   EmptyState,
@@ -42,11 +35,11 @@ import {
   IconTable,
   IconWallet,
   SkeletonList,
-} from "../ui";
-import { OrderInbox } from "./OrderInbox";
-import { OrderPopup } from "./OrderPopup";
-import { useOwner } from "./OwnerLayout";
-import { LIVE_CHANGED_EVENT, SYNCED_EVENT, useOutboxItems } from "./useSync";
+} from '../ui';
+import { OrderInbox } from './OrderInbox';
+import { OrderPopup } from './OrderPopup';
+import { useOwner } from './OwnerLayout';
+import { LIVE_CHANGED_EVENT, SYNCED_EVENT, useOutboxItems } from './useSync';
 
 const POLL_MS = 20_000;
 
@@ -63,71 +56,61 @@ type Look = {
 
 const STATE_STYLE: Record<TableState, Look> = {
   closed: {
-    box: "border border-dashed border-line bg-surface/80 backdrop-blur-sm",
-    num: "bg-surface-2 text-muted",
-    chip: "bg-surface-2 text-muted",
-    dot: "bg-muted",
-    chairs: "text-muted/30",
-    top: "text-muted/15",
+    box: 'border border-dashed border-line bg-surface/80 backdrop-blur-sm',
+    num: 'bg-surface-2 text-muted',
+    chip: 'bg-surface-2 text-muted',
+    dot: 'bg-muted',
+    chairs: 'text-muted/30',
+    top: 'text-muted/15',
     plates: false,
     label: t.tableStatusClosed,
   },
   free: {
-    box: "border border-line/70 bg-surface",
-    num: "bg-primary-soft text-accent-text",
-    chip: "bg-surface-2 text-muted",
-    dot: "bg-muted",
-    chairs: "text-[#ffb21e]/60",
-    top: "text-[#ffb21e]/20",
+    box: 'border border-line/70 bg-surface',
+    num: 'bg-primary-soft text-accent-text',
+    chip: 'bg-surface-2 text-muted',
+    dot: 'bg-muted',
+    chairs: 'text-[#ffb21e]/60',
+    top: 'text-[#ffb21e]/20',
     plates: false,
     label: t.tableStatusFree,
   },
   pending: {
-    box: "ring-2 ring-primary bg-linear-to-br from-primary-soft via-surface to-surface shadow-[0_14px_30px_-16px_rgb(255_178_30/0.9)]",
-    num: "bg-primary text-on-primary shadow-[0_6px_14px_-6px_rgb(255_178_30/0.9)]",
-    chip: "bg-primary text-on-primary",
-    dot: "bg-on-primary animate-pulse",
-    chairs: "text-[#ffb21e]",
-    top: "text-[#ffb21e]/35",
+    box: 'ring-2 ring-primary bg-linear-to-br from-primary-soft via-surface to-surface shadow-[0_14px_30px_-16px_rgb(255_178_30/0.9)]',
+    num: 'bg-primary text-on-primary shadow-[0_6px_14px_-6px_rgb(255_178_30/0.9)]',
+    chip: 'bg-primary text-on-primary',
+    dot: 'bg-on-primary animate-pulse',
+    chairs: 'text-[#ffb21e]',
+    top: 'text-[#ffb21e]/35',
     plates: true,
     label: t.tableStatusPending,
   },
   active: {
-    box: "border border-success/25 bg-linear-to-br from-success-soft via-surface to-surface shadow-[0_14px_30px_-18px_rgb(30_122_68/0.6)]",
-    num: "bg-success text-surface",
-    chip: "bg-success-soft text-success",
-    dot: "bg-success",
-    chairs: "text-success/70",
-    top: "text-success/20",
+    box: 'border border-success/25 bg-linear-to-br from-success-soft via-surface to-surface shadow-[0_14px_30px_-18px_rgb(30_122_68/0.6)]',
+    num: 'bg-success text-surface',
+    chip: 'bg-success-soft text-success',
+    dot: 'bg-success',
+    chairs: 'text-success/70',
+    top: 'text-success/20',
     plates: true,
     label: t.tableStatusActive,
   },
   bill: {
-    box: "ring-2 ring-info/40 bg-linear-to-br from-info-soft via-surface to-surface shadow-[0_14px_30px_-18px_rgb(28_100_181/0.6)]",
-    num: "bg-info text-surface",
-    chip: "bg-info-soft text-info",
-    dot: "bg-info",
-    chairs: "text-info/70",
-    top: "text-info/20",
+    box: 'ring-2 ring-info/40 bg-linear-to-br from-info-soft via-surface to-surface shadow-[0_14px_30px_-18px_rgb(28_100_181/0.6)]',
+    num: 'bg-info text-surface',
+    chip: 'bg-info-soft text-info',
+    dot: 'bg-info',
+    chairs: 'text-info/70',
+    top: 'text-info/20',
     plates: true,
     label: t.tableStatusBill,
   },
 };
 
 /** Top view of a round table with four chairs; plates appear when guests are seated. Decorative. */
-function TableTop({
-  look,
-  className = "",
-}: {
-  look: Look;
-  className?: string;
-}) {
+function TableTop({ look, className = '' }: { look: Look; className?: string }) {
   return (
-    <svg
-      aria-hidden
-      viewBox="0 0 64 64"
-      className={`pointer-events-none ${className}`}
-    >
+    <svg aria-hidden viewBox="0 0 64 64" className={`pointer-events-none ${className}`}>
       <g className={look.chairs} fill="currentColor">
         <rect x="23" y="1" width="18" height="10" rx="5" />
         <rect x="23" y="53" width="18" height="10" rx="5" />
@@ -145,12 +128,7 @@ function TableTop({
         strokeWidth="1.5"
       />
       {look.plates && (
-        <g
-          fill="#fff"
-          stroke="currentColor"
-          strokeWidth="1.2"
-          className={look.chairs}
-        >
+        <g fill="#fff" stroke="currentColor" strokeWidth="1.2" className={look.chairs}>
           <circle cx="32" cy="20.5" r="4.5" />
           <circle cx="32" cy="43.5" r="4.5" />
           <circle cx="20.5" cy="32" r="4.5" />
@@ -191,12 +169,7 @@ function LiveArt() {
       {/* tray + cloche */}
       <ellipse cx="148" cy="132" rx="78" ry="12" fill="#1b1b23" opacity="0.1" />
       <rect x="72" y="116" width="152" height="10" rx="5" fill="#1b1b23" />
-      <path
-        d="M86 116a62 62 0 0 1 124 0z"
-        fill="#fff"
-        stroke="#1b1b23"
-        strokeWidth="2.5"
-      />
+      <path d="M86 116a62 62 0 0 1 124 0z" fill="#fff" stroke="#1b1b23" strokeWidth="2.5" />
       <path
         d="M104 100a46 46 0 0 1 30-34"
         stroke="#ffd36e"
@@ -217,12 +190,7 @@ function LiveArt() {
       {/* service bell */}
       <g transform="translate(222 86)">
         <rect x="-20" y="26" width="40" height="6" rx="3" fill="#1b1b23" />
-        <path
-          d="M-16 26a16 16 0 0 1 32 0z"
-          fill="#ffd36e"
-          stroke="#1b1b23"
-          strokeWidth="2.5"
-        />
+        <path d="M-16 26a16 16 0 0 1 32 0z" fill="#ffd36e" stroke="#1b1b23" strokeWidth="2.5" />
         <circle cx="0" cy="8" r="3.5" fill="#1b1b23" />
         <path
           d="M-22 0l-6-6M22 0l6-6M0 -6v-8"
@@ -240,43 +208,43 @@ function LiveArt() {
 
 const TONES = {
   amber: {
-    icon: "bg-linear-to-br from-[#ffc547] to-[#ff9f0a] text-[#1b1b23] shadow-[0_8px_18px_-8px_rgb(255_159_10/0.9)]",
-    card: "from-primary-soft/80",
-    glow: "shadow-[0_18px_36px_-22px_rgb(255_178_30/0.85)]",
-    mark: "text-[#ffb21e]",
-    bar: "bg-[#ffb21e]",
+    icon: 'bg-linear-to-br from-[#ffc547] to-[#ff9f0a] text-[#1b1b23] shadow-[0_8px_18px_-8px_rgb(255_159_10/0.9)]',
+    card: 'from-primary-soft/80',
+    glow: 'shadow-[0_18px_36px_-22px_rgb(255_178_30/0.85)]',
+    mark: 'text-[#ffb21e]',
+    bar: 'bg-[#ffb21e]',
   },
   green: {
-    icon: "bg-linear-to-br from-[#3fb874] to-[#1e7a44] text-white shadow-[0_8px_18px_-8px_rgb(30_122_68/0.8)]",
-    card: "from-success-soft/80",
-    glow: "shadow-[0_18px_36px_-22px_rgb(30_122_68/0.6)]",
-    mark: "text-success",
-    bar: "bg-success",
+    icon: 'bg-linear-to-br from-[#3fb874] to-[#1e7a44] text-white shadow-[0_8px_18px_-8px_rgb(30_122_68/0.8)]',
+    card: 'from-success-soft/80',
+    glow: 'shadow-[0_18px_36px_-22px_rgb(30_122_68/0.6)]',
+    mark: 'text-success',
+    bar: 'bg-success',
   },
   blue: {
-    icon: "bg-linear-to-br from-[#4f95e8] to-[#1c64b5] text-white shadow-[0_8px_18px_-8px_rgb(28_100_181/0.8)]",
-    card: "from-info-soft/80",
-    glow: "shadow-[0_18px_36px_-22px_rgb(28_100_181/0.6)]",
-    mark: "text-info",
-    bar: "bg-info",
+    icon: 'bg-linear-to-br from-[#4f95e8] to-[#1c64b5] text-white shadow-[0_8px_18px_-8px_rgb(28_100_181/0.8)]',
+    card: 'from-info-soft/80',
+    glow: 'shadow-[0_18px_36px_-22px_rgb(28_100_181/0.6)]',
+    mark: 'text-info',
+    bar: 'bg-info',
   },
   coral: {
-    icon: "bg-linear-to-br from-[#ff8a7a] to-[#e0453c] text-white shadow-[0_8px_18px_-8px_rgb(242_92_84/0.8)]",
-    card: "from-coral-soft/80",
-    glow: "shadow-[0_18px_36px_-22px_rgb(242_92_84/0.6)]",
-    mark: "text-coral",
-    bar: "bg-coral",
+    icon: 'bg-linear-to-br from-[#ff8a7a] to-[#e0453c] text-white shadow-[0_8px_18px_-8px_rgb(242_92_84/0.8)]',
+    card: 'from-coral-soft/80',
+    glow: 'shadow-[0_18px_36px_-22px_rgb(242_92_84/0.6)]',
+    mark: 'text-coral',
+    bar: 'bg-coral',
   },
 } as const;
 
 /** Small hand-drawn doodle in the top-right corner of each stat card. Decorative. */
 function Doodle({ tone }: { tone: keyof typeof TONES }) {
   const common = {
-    fill: "none",
-    stroke: "currentColor",
+    fill: 'none',
+    stroke: 'currentColor',
     strokeWidth: 2,
-    strokeLinecap: "round" as const,
-    strokeLinejoin: "round" as const,
+    strokeLinecap: 'round' as const,
+    strokeLinejoin: 'round' as const,
   };
   return (
     <svg
@@ -284,13 +252,9 @@ function Doodle({ tone }: { tone: keyof typeof TONES }) {
       viewBox="0 0 80 40"
       className={`pointer-events-none absolute right-2 top-2 -z-10 hidden h-9 w-[4.5rem] opacity-60 md:block ${TONES[tone].mark}`}
     >
-      {tone === "amber" && (
+      {tone === 'amber' && (
         <g {...common}>
-          <path
-            d="M60 6l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"
-            fill="currentColor"
-            stroke="none"
-          />
+          <path d="M60 6l2 6 6 2-6 2-2 6-2-6-6-2 6-2z" fill="currentColor" stroke="none" />
           <path
             d="M40 10l1.2 3.5 3.5 1.2-3.5 1.2L40 19.4l-1.2-3.5-3.5-1.2 3.5-1.2z"
             fill="currentColor"
@@ -300,7 +264,7 @@ function Doodle({ tone }: { tone: keyof typeof TONES }) {
           <circle cx="74" cy="30" r="2" fill="currentColor" stroke="none" />
         </g>
       )}
-      {tone === "green" && (
+      {tone === 'green' && (
         <g fill="currentColor">
           {[0, 1, 2, 3].map((r) =>
             [0, 1, 2, 3, 4].map((c) => (
@@ -310,22 +274,18 @@ function Doodle({ tone }: { tone: keyof typeof TONES }) {
           <circle cx="18" cy="16" r="9" {...common} />
         </g>
       )}
-      {tone === "blue" && (
+      {tone === 'blue' && (
         <g {...common}>
           <path d="M14 10c8-6 14 6 22 0s14 6 22 0 14 6 18 2" />
           <path d="M14 20c8-6 14 6 22 0s14 6 22 0 14 6 18 2" />
           <path d="M14 30c8-6 14 6 22 0s14 6 22 0 14 6 18 2" />
         </g>
       )}
-      {tone === "coral" && (
+      {tone === 'coral' && (
         <g {...common}>
           <path d="M10 30l8-10 8 6 10-14 8 8 10-12" />
           <path d="M60 4h8v8" />
-          <path
-            d="M70 26l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"
-            fill="currentColor"
-            stroke="none"
-          />
+          <path d="M70 26l2 5 5 2-5 2-2 5-2-5-5-2 5-2z" fill="currentColor" stroke="none" />
         </g>
       )}
     </svg>
@@ -366,25 +326,18 @@ function Stat({
       </span>
       <Doodle tone={tone} />
       <span className="flex items-center gap-3">
-        <span
-          className={`grid h-11 w-11 shrink-0 place-items-center rounded-2xl ${c.icon}`}
-        >
+        <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-2xl ${c.icon}`}>
           {icon}
         </span>
         <span className="min-w-0">
-          <span className="block truncate text-xs font-bold text-muted">
-            {label}
-          </span>
+          <span className="block truncate text-xs font-bold text-muted">{label}</span>
           <span className="block truncate text-lg font-extrabold tabular-nums md:text-2xl">
             {value}
           </span>
         </span>
       </span>
       {meter !== undefined && (
-        <span
-          aria-hidden
-          className="mt-3 block h-1.5 overflow-hidden rounded-full bg-surface-2"
-        >
+        <span aria-hidden className="mt-3 block h-1.5 overflow-hidden rounded-full bg-surface-2">
           <span
             className={`block h-full rounded-full ${c.bar}`}
             style={{
@@ -406,14 +359,13 @@ function MiniHours({ hourly }: { hourly: { hour: number; orders: number }[] }) {
     const hour = from + i;
     return { hour, orders: hourly.find((h) => h.hour === hour)?.orders ?? 0 };
   });
-  const label = (h: number) =>
-    `${h % 12 === 0 ? 12 : h % 12}${h < 12 ? "a" : "p"}`;
+  const label = (h: number) => `${h % 12 === 0 ? 12 : h % 12}${h < 12 ? 'a' : 'p'}`;
   return (
     <div>
       <div
         className="flex h-24 items-end gap-1"
         role="img"
-        aria-label={cols.map((c) => `${label(c.hour)} ${c.orders}`).join(", ")}
+        aria-label={cols.map((c) => `${label(c.hour)} ${c.orders}`).join(', ')}
       >
         {cols.map((c) => (
           <div
@@ -438,7 +390,7 @@ function MiniHours({ hourly }: { hourly: { hour: number; orders: number }[] }) {
   );
 }
 
-const CALL_LABEL: Record<LiveCall["kind"], string> = {
+const CALL_LABEL: Record<LiveCall['kind'], string> = {
   waiter: t.callWaiter,
   water: t.callWater,
   clean: t.callClean,
@@ -458,7 +410,7 @@ function CallsPanel({
 }: {
   calls: LiveCall[];
   now: number;
-  onAct: (c: LiveCall, action: "accept" | "done") => void;
+  onAct: (c: LiveCall, action: 'accept' | 'done') => void;
 }) {
   return (
     <section
@@ -478,26 +430,22 @@ function CallsPanel({
         <span className="rounded-full bg-[#1b1b23] px-2.5 py-0.5 text-xs font-extrabold text-white">
           {calls.length}
         </span>
-        <p className="w-full text-xs text-muted sm:ml-auto sm:w-auto">
-          {t.callsHint}
-        </p>
+        <p className="w-full text-xs text-muted sm:ml-auto sm:w-auto">{t.callsHint}</p>
       </div>
       <ul className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
         {calls.map((c) => {
-          const sent = c.status === "accepted";
+          const sent = c.status === 'accepted';
           return (
             <li
               key={c.id}
               data-testid={`call-${c.table_number}`}
               className={`flex items-center gap-3 rounded-2xl border bg-surface p-3 shadow-sm ${
-                sent ? "border-success/40" : "border-[#ffb21e]"
+                sent ? 'border-success/40' : 'border-[#ffb21e]'
               }`}
             >
               <span
                 className={`grid h-12 w-12 shrink-0 place-items-center rounded-2xl text-lg font-extrabold ${
-                  sent
-                    ? "bg-success-soft text-success"
-                    : "bg-[#ffb21e] text-[#1b1b23]"
+                  sent ? 'bg-success-soft text-success' : 'bg-[#ffb21e] text-[#1b1b23]'
                 }`}
               >
                 {c.table_number}
@@ -506,20 +454,16 @@ function CallsPanel({
                 <span className="block text-[15px] font-extrabold">
                   {t.table} {c.table_number} · {CALL_LABEL[c.kind]}
                 </span>
-                {c.note && (
-                  <span className="block truncate text-sm text-ink-2">
-                    “{c.note}”
-                  </span>
-                )}
+                {c.note && <span className="block truncate text-sm text-ink-2">“{c.note}”</span>}
                 <span className="block text-xs font-semibold text-muted">
-                  {sent ? `${t.callStaffSent} · ` : ""}
+                  {sent ? `${t.callStaffSent} · ` : ''}
                   {ago(c.created_at, now)}
                 </span>
               </span>
               {sent ? (
                 <button
                   type="button"
-                  onClick={() => onAct(c, "done")}
+                  onClick={() => onAct(c, 'done')}
                   aria-label={`${t.callMarkDone}: ${t.table} ${c.table_number}`}
                   className="min-h-11 shrink-0 rounded-xl border-2 border-success px-3 text-sm font-extrabold text-success transition hover:bg-success-soft"
                 >
@@ -528,7 +472,7 @@ function CallsPanel({
               ) : (
                 <button
                   type="button"
-                  onClick={() => onAct(c, "accept")}
+                  onClick={() => onAct(c, 'accept')}
                   aria-label={`${t.callSendStaff}: ${t.table} ${c.table_number}`}
                   className="min-h-11 shrink-0 rounded-xl bg-[#1b1b23] px-3 text-sm font-extrabold text-white shadow-md transition active:scale-95"
                 >
@@ -549,13 +493,11 @@ export function LivePage() {
   // Today's sales + orders per hour for the owner (staff cannot see money totals).
   const [today, setToday] = useState<Analytics | null>(null);
   const { session } = useAuth();
-  const userId = session?.user.id ?? "";
+  const userId = session?.user.id ?? '';
   const online = useOnline();
   const outbox = useOutboxItems();
 
-  const [board, setBoard] = useState<LiveBoard | null>(() =>
-    cachedBoard(restaurant.id),
-  );
+  const [board, setBoard] = useState<LiveBoard | null>(() => cachedBoard(restaurant.id));
   const [loadError, setLoadError] = useState(false);
   const [shiftOn, setShiftOn] = useState(false);
   // The order opened in the full popup (details / remove items / reject reason / block)
@@ -573,9 +515,7 @@ export function LivePage() {
   const [handled, setHandled] = useState<Set<string>>(new Set());
   const seen = useRef<Set<string> | null>(null);
   // Calls answered on this screen, shown as such until the server agrees.
-  const [callLocal, setCallLocal] = useState<Map<string, "accepted" | "done">>(
-    new Map(),
-  );
+  const [callLocal, setCallLocal] = useState<Map<string, 'accepted' | 'done'>>(new Map());
   const seenCalls = useRef<Set<string> | null>(null);
 
   const load = useCallback(async () => {
@@ -597,10 +537,9 @@ export function LivePage() {
   useEffect(() => {
     void load();
     const timer = window.setInterval(() => void load(), POLL_MS);
-    const onVisible = () =>
-      document.visibilityState === "visible" && void load();
+    const onVisible = () => document.visibilityState === 'visible' && void load();
     const onSynced = () => void load();
-    document.addEventListener("visibilitychange", onVisible);
+    document.addEventListener('visibilitychange', onVisible);
     window.addEventListener(SYNCED_EVENT, onSynced);
     const stop = listenToRestaurant(restaurant.id, () => {
       void load();
@@ -608,7 +547,7 @@ export function LivePage() {
     });
     return () => {
       window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", onVisible);
+      document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener(SYNCED_EVENT, onSynced);
       stop();
     };
@@ -616,35 +555,25 @@ export function LivePage() {
 
   // Orders that already have an action waiting in the outbox are not asked again.
   const waitingTargets = useMemo(
-    () =>
-      new Set(
-        outbox.filter((a) => a.status === "waiting").map((a) => a.targetId),
-      ),
+    () => new Set(outbox.filter((a) => a.status === 'waiting').map((a) => a.targetId)),
     [outbox],
   );
   const queue = useMemo(
     () =>
       sortInbox(
-        (board?.pending ?? []).filter(
-          (o) => !waitingTargets.has(o.id) && !handled.has(o.id),
-        ),
+        (board?.pending ?? []).filter((o) => !waitingTargets.has(o.id) && !handled.has(o.id)),
       ),
     [board, waitingTargets, handled],
   );
   const cancels = useMemo(
     () =>
       (board?.cancel_requests ?? []).filter(
-        (c) =>
-          !waitingTargets.has(`cancel:${c.id}`) &&
-          !handled.has(`cancel:${c.id}`),
+        (c) => !waitingTargets.has(`cancel:${c.id}`) && !handled.has(`cancel:${c.id}`),
       ),
     [board, waitingTargets, handled],
   );
-  const current = detail
-    ? (queue.find((o) => o.id === detail.id) ?? null)
-    : null;
-  const openOrder = (id: string, rejecting = false) =>
-    setDetail({ id, rejecting });
+  const current = detail ? (queue.find((o) => o.id === detail.id) ?? null) : null;
+  const openOrder = (id: string, rejecting = false) => setDetail({ id, rejecting });
 
   // Sound + title when a NEW order id appears.
   useEffect(() => {
@@ -654,8 +583,7 @@ export function LivePage() {
       if (fresh && shiftOn) playNewOrderSound();
     }
     seen.current = ids;
-    document.title =
-      ids.size > 0 ? `(${ids.size}) ${t.newOrder} · ${t.appName}` : t.appName;
+    document.title = ids.size > 0 ? `(${ids.size}) ${t.newOrder} · ${t.appName}` : t.appName;
   }, [board, shiftOn]);
 
   // While anything waits (order or cancel request), beep again every 30 seconds.
@@ -670,11 +598,7 @@ export function LivePage() {
   const seenCancels = useRef<Set<string> | null>(null);
   useEffect(() => {
     const ids = new Set((board?.cancel_requests ?? []).map((c) => c.id));
-    if (
-      seenCancels.current &&
-      shiftOn &&
-      [...ids].some((id) => !seenCancels.current!.has(id))
-    ) {
+    if (seenCancels.current && shiftOn && [...ids].some((id) => !seenCancels.current!.has(id))) {
       playNewOrderSound();
     }
     seenCancels.current = ids;
@@ -685,33 +609,22 @@ export function LivePage() {
   const calls = useMemo(
     () =>
       (board?.calls ?? [])
-        .filter((c) => callLocal.get(c.id) !== "done")
+        .filter((c) => callLocal.get(c.id) !== 'done')
         .map((c) =>
-          callLocal.get(c.id) === "accepted"
-            ? { ...c, status: "accepted" as const }
-            : c,
+          callLocal.get(c.id) === 'accepted' ? { ...c, status: 'accepted' as const } : c,
         )
-        .sort((a, b) =>
-          a.status === b.status ? 0 : a.status === "open" ? -1 : 1,
-        ),
+        .sort((a, b) => (a.status === b.status ? 0 : a.status === 'open' ? -1 : 1)),
     [board, callLocal],
   );
   const callingTables = useMemo(
-    () =>
-      new Set(calls.filter((c) => c.status === "open").map((c) => c.table_id)),
+    () => new Set(calls.filter((c) => c.status === 'open').map((c) => c.table_id)),
     [calls],
   );
 
   // Ding-dong when a NEW call appears; the tab title counts open calls too.
   useEffect(() => {
-    const ids = new Set(
-      (board?.calls ?? []).filter((c) => c.status === "open").map((c) => c.id),
-    );
-    if (
-      seenCalls.current &&
-      shiftOn &&
-      [...ids].some((id) => !seenCalls.current!.has(id))
-    ) {
+    const ids = new Set((board?.calls ?? []).filter((c) => c.status === 'open').map((c) => c.id));
+    if (seenCalls.current && shiftOn && [...ids].some((id) => !seenCalls.current!.has(id))) {
       playCallSound();
     }
     seenCalls.current = ids;
@@ -733,12 +646,12 @@ export function LivePage() {
   };
 
   const enqueue = async (
-    kind: OutboxAction["kind"],
+    kind: OutboxAction['kind'],
     args: Record<string, unknown>,
     targetId: string,
     label: string,
   ) => {
-    if (kind !== "set_table_open") setHandled((h) => new Set(h).add(targetId));
+    if (kind !== 'set_table_open') setHandled((h) => new Set(h).add(targetId));
     await ownerOutbox().add({
       id: newId(),
       userId,
@@ -752,11 +665,11 @@ export function LivePage() {
 
   const decide = (
     o: PendingOrder,
-    decision: "accept" | "reject",
+    decision: 'accept' | 'reject',
     extra: { reason?: string; remove?: string[] },
   ) =>
     enqueue(
-      "decide_order",
+      'decide_order',
       {
         p_order_id: o.id,
         p_decision: decision,
@@ -764,26 +677,24 @@ export function LivePage() {
         p_remove_item_ids: extra.remove ?? [],
       },
       o.id,
-      `${decision === "accept" ? t.accept : t.reject} · ${t.table} ${o.table_number} · ${t.round} ${o.round_no}`,
+      `${decision === 'accept' ? t.accept : t.reject} · ${t.table} ${o.table_number} · ${t.round} ${o.round_no}`,
     );
 
   const answerCancel = (c: CancelRequest, allow: boolean) =>
     void enqueue(
-      "decide_cancel",
+      'decide_cancel',
       { p_order_id: c.id, p_allow: allow },
       `cancel:${c.id}`,
       `${allow ? t.cancelAllow : t.cancelKeep} · ${t.table} ${c.table_number} · ${t.round} ${c.round_no}`,
     );
 
-  const actOnCall = (c: LiveCall, action: "accept" | "done") => {
-    setCallLocal((m) =>
-      new Map(m).set(c.id, action === "accept" ? "accepted" : "done"),
-    );
+  const actOnCall = (c: LiveCall, action: 'accept' | 'done') => {
+    setCallLocal((m) => new Map(m).set(c.id, action === 'accept' ? 'accepted' : 'done'));
     void enqueue(
-      "service_request",
+      'service_request',
       { p_request_id: c.id, p_action: action },
       c.id,
-      `${action === "accept" ? t.callSendStaff : t.callMarkDone} · ${t.table} ${c.table_number}`,
+      `${action === 'accept' ? t.callSendStaff : t.callMarkDone} · ${t.table} ${c.table_number}`,
     );
   };
 
@@ -792,7 +703,7 @@ export function LivePage() {
     () =>
       new Set(
         outbox
-          .filter((a) => a.status === "waiting" && a.kind === "mark_paid")
+          .filter((a) => a.status === 'waiting' && a.kind === 'mark_paid')
           .map((a) => a.targetId),
       ),
     [outbox],
@@ -800,13 +711,8 @@ export function LivePage() {
 
   const tables = board?.tables ?? [];
   const busy = tables.filter((x) => x.session).length;
-  const billsAsked = tables.filter(
-    (x) => x.session?.status === "bill_requested",
-  ).length;
-  const running = tables.reduce(
-    (sum, x) => sum + (x.session?.grand_total ?? 0),
-    0,
-  );
+  const billsAsked = tables.filter((x) => x.session?.status === 'bill_requested').length;
+  const running = tables.reduce((sum, x) => sum + (x.session?.grand_total ?? 0), 0);
 
   return (
     <>
@@ -819,9 +725,7 @@ export function LivePage() {
         <LiveArt />
         <div className="relative flex flex-wrap items-end justify-between gap-4 md:pr-64 lg:pr-72">
           <div className="max-w-xl">
-            <h1 className="text-2xl font-extrabold md:text-[2rem]">
-              {t.liveTitle}
-            </h1>
+            <h1 className="text-2xl font-extrabold md:text-[2rem]">{t.liveTitle}</h1>
             <p className="mt-1 text-sm font-medium text-[#1b1b23]/80 md:text-[15px]">
               {t.heroLine}
             </p>
@@ -833,20 +737,16 @@ export function LivePage() {
                 onClick={() =>
                   document
                     .querySelector('[data-testid="order-inbox"]')
-                    ?.scrollIntoView({ behavior: "smooth", block: "start" })
+                    ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
                 }
                 className="inline-flex min-h-12 items-center gap-2 rounded-2xl bg-[#1b1b23] px-4 font-extrabold text-white shadow-card"
               >
-                <span data-testid="pending-count">{queue.length}</span>{" "}
-                {t.pendingOrders}
+                <span data-testid="pending-count">{queue.length}</span> {t.pendingOrders}
               </button>
             )}
             {shiftOn ? (
               <span className="inline-flex min-h-12 items-center gap-2 rounded-2xl bg-white/90 px-4 text-sm font-extrabold text-[#1e7a44]">
-                <span
-                  aria-hidden
-                  className="h-2.5 w-2.5 animate-pulse rounded-full bg-[#1e7a44]"
-                />
+                <span aria-hidden className="h-2.5 w-2.5 animate-pulse rounded-full bg-[#1e7a44]" />
                 {t.shiftOn}
               </span>
             ) : (
@@ -879,7 +779,7 @@ export function LivePage() {
         now={now}
         soundOn={shiftOn}
         canDecideCancel={canDiscount}
-        onAccept={(o) => void decide(o, "accept", {})}
+        onAccept={(o) => void decide(o, 'accept', {})}
         onReject={(o) => openOrder(o.id, true)}
         onDetails={(o) => openOrder(o.id)}
         onCancelAnswer={answerCancel}
@@ -887,9 +787,7 @@ export function LivePage() {
       />
 
       {/* ---------- guests calling staff ---------- */}
-      {calls.length > 0 && (
-        <CallsPanel calls={calls} now={now} onAct={actOnCall} />
-      )}
+      {calls.length > 0 && <CallsPanel calls={calls} now={now} onAct={actOnCall} />}
 
       {/* ---------- stats ---------- */}
       {board && (
@@ -922,7 +820,7 @@ export function LivePage() {
               bigIcon={<IconChart size={84} strokeWidth={2.2} />}
               tone="coral"
               label={t.statToday}
-              value={today ? formatRupees(Math.round(today.sales)) : "—"}
+              value={today ? formatRupees(Math.round(today.sales)) : '—'}
             />
           ) : (
             <Stat
@@ -946,10 +844,7 @@ export function LivePage() {
         <EmptyState
           title={t.noTables}
           action={
-            <Link
-              to="/owner/tables"
-              className="font-bold text-accent-text underline"
-            >
+            <Link to="/owner/tables" className="font-bold text-accent-text underline">
               {t.navTables}
             </Link>
           }
@@ -960,7 +855,7 @@ export function LivePage() {
           <section
             aria-labelledby="tables-h"
             className="relative overflow-hidden rounded-[1.75rem] border border-line/70 bg-surface p-3 shadow-card md:p-5"
-            style={{ backgroundImage: FLOOR, backgroundSize: "180px 180px" }}
+            style={{ backgroundImage: FLOOR, backgroundSize: '180px 180px' }}
           >
             <span
               aria-hidden
@@ -970,21 +865,13 @@ export function LivePage() {
               <h2 id="tables-h" className="text-lg font-extrabold md:text-xl">
                 {t.navTables}
               </h2>
-              <ul
-                aria-label={t.tableLegend}
-                className="flex flex-wrap gap-x-3 gap-y-1"
-              >
-                {(["free", "pending", "active", "bill", "closed"] as const).map(
-                  (k) => (
-                    <li
-                      key={k}
-                      className="flex items-center gap-1.5 text-xs font-bold text-muted"
-                    >
-                      <TableTop look={STATE_STYLE[k]} className="h-4 w-4" />
-                      {STATE_STYLE[k].label}
-                    </li>
-                  ),
-                )}
+              <ul aria-label={t.tableLegend} className="flex flex-wrap gap-x-3 gap-y-1">
+                {(['free', 'pending', 'active', 'bill', 'closed'] as const).map((k) => (
+                  <li key={k} className="flex items-center gap-1.5 text-xs font-bold text-muted">
+                    <TableTop look={STATE_STYLE[k]} className="h-4 w-4" />
+                    {STATE_STYLE[k].label}
+                  </li>
+                ))}
               </ul>
             </div>
             <ul
@@ -994,9 +881,7 @@ export function LivePage() {
               {board.tables.map((tbl) => {
                 const st = tableState(tbl, board.strict_mode);
                 const style = STATE_STYLE[st];
-                const firstPending = queue.find(
-                  (o) => o.table_number === tbl.number,
-                );
+                const firstPending = queue.find((o) => o.table_number === tbl.number);
                 const syncing = waitingTargets.has(tbl.id);
                 const calling = callingTables.has(tbl.id);
                 const head = (
@@ -1027,10 +912,7 @@ export function LivePage() {
                     <span
                       className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase leading-tight tracking-wide ${style.chip}`}
                     >
-                      <span
-                        aria-hidden
-                        className={`h-1.5 w-1.5 rounded-full ${style.dot}`}
-                      />
+                      <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${style.dot}`} />
                       {style.label}
                     </span>
                   </span>
@@ -1041,9 +923,7 @@ export function LivePage() {
                       <button
                         type="button"
                         onClick={() =>
-                          firstPending
-                            ? openOrder(firstPending.id)
-                            : setBillFor(tbl.session!.id)
+                          firstPending ? openOrder(firstPending.id) : setBillFor(tbl.session!.id)
                         }
                         aria-label={`${t.table} ${tbl.number}: ${firstPending ? t.newOrder : t.viewBill}`}
                         className={`relative isolate flex min-h-[10rem] w-full flex-col justify-between gap-1.5 overflow-hidden rounded-3xl p-2.5 text-left shadow-card transition-[box-shadow,translate] hover:-translate-y-0.5 hover:shadow-lg md:p-3 ${style.box}`}
@@ -1053,7 +933,7 @@ export function LivePage() {
                         {head}
                         <TableTop
                           look={style}
-                          className={`mx-auto h-11 w-11 md:h-14 md:w-14 ${st === "pending" ? "animate-[pulse_2s_ease-in-out_infinite]" : ""}`}
+                          className={`mx-auto h-11 w-11 md:h-14 md:w-14 ${st === 'pending' ? 'animate-[pulse_2s_ease-in-out_infinite]' : ''}`}
                         />
                         {paidWaiting.has(tbl.session.id) ? (
                           <span className="text-xs font-bold text-warning">
@@ -1074,20 +954,20 @@ export function LivePage() {
                         {head}
                         <TableTop
                           look={style}
-                          className={`mx-auto h-11 w-11 md:h-14 md:w-14 ${st === "pending" ? "animate-[pulse_2s_ease-in-out_infinite]" : ""}`}
+                          className={`mx-auto h-11 w-11 md:h-14 md:w-14 ${st === 'pending' ? 'animate-[pulse_2s_ease-in-out_infinite]' : ''}`}
                         />
                         {tbl.label && (
                           <span className="truncate text-center text-xs text-muted">
                             {tbl.label}
                           </span>
                         )}
-                        {st === "closed" && (
+                        {st === 'closed' && (
                           <button
                             type="button"
                             disabled={syncing}
                             onClick={() =>
                               void enqueue(
-                                "set_table_open",
+                                'set_table_open',
                                 { p_table_id: tbl.id, p_open: true },
                                 tbl.id,
                                 `${t.openTable} · ${t.table} ${tbl.number}`,
@@ -1109,9 +989,7 @@ export function LivePage() {
           {/* ---------- right column: waiting orders + today ---------- */}
           <aside className="flex flex-col gap-4">
             <Card className="p-4">
-              <h2 className="mb-2 text-base font-extrabold">
-                {t.waitingPanel}
-              </h2>
+              <h2 className="mb-2 text-base font-extrabold">{t.waitingPanel}</h2>
               {queue.length === 0 ? (
                 <p className="py-3 text-sm text-muted">{t.noWaiting}</p>
               ) : (
@@ -1119,14 +997,9 @@ export function LivePage() {
                   {queue.slice(0, 6).map((o) => {
                     const mins = Math.max(
                       0,
-                      Math.floor(
-                        (now - new Date(o.placed_at).getTime()) / 60000,
-                      ),
+                      Math.floor((now - new Date(o.placed_at).getTime()) / 60000),
                     );
-                    const total = o.items.reduce(
-                      (sum, i) => sum + i.line_total,
-                      0,
-                    );
+                    const total = o.items.reduce((sum, i) => sum + i.line_total, 0);
                     const qty = o.items.reduce((sum, i) => sum + i.qty, 0);
                     return (
                       <li key={o.id}>
@@ -1140,11 +1013,10 @@ export function LivePage() {
                           </span>
                           <span className="min-w-0 flex-1">
                             <span className="block truncate text-[15px] font-bold">
-                              {o.items.map((i) => i.name).join(", ")}
+                              {o.items.map((i) => i.name).join(', ')}
                             </span>
                             <span className="block text-xs text-muted">
-                              {t.round} {o.round_no} · {qty} {t.itemsShort} ·{" "}
-                              {mins} {t.minutes}
+                              {t.round} {o.round_no} · {qty} {t.itemsShort} · {mins} {t.minutes}
                             </span>
                           </span>
                           <span className="text-sm font-extrabold tabular-nums">
@@ -1162,10 +1034,7 @@ export function LivePage() {
               <Card className="p-4">
                 <div className="mb-3 flex items-center justify-between">
                   <h2 className="text-base font-extrabold">{t.todayHourly}</h2>
-                  <Link
-                    to="/owner/analytics"
-                    className="text-sm font-bold text-accent-text"
-                  >
+                  <Link to="/owner/analytics" className="text-sm font-bold text-accent-text">
                     {t.viewAll} ›
                   </Link>
                 </div>
@@ -1191,9 +1060,7 @@ export function LivePage() {
         </Link>
       </div>
 
-      {billFor && (
-        <BillSheet sessionId={billFor} onClose={() => setBillFor(null)} />
-      )}
+      {billFor && <BillSheet sessionId={billFor} onClose={() => setBillFor(null)} />}
 
       {current && (
         <OrderPopup
@@ -1205,16 +1072,16 @@ export function LivePage() {
           onClose={() => setDetail(null)}
           onAccept={(remove) => {
             setDetail(null);
-            void decide(current, "accept", { remove });
+            void decide(current, 'accept', { remove });
           }}
           onReject={(reason) => {
             setDetail(null);
-            void decide(current, "reject", { reason });
+            void decide(current, 'reject', { reason });
           }}
           onBlock={() => {
             setDetail(null);
             void enqueue(
-              "block_device",
+              'block_device',
               { p_order_id: current.id, p_reason: null },
               current.id,
               `${t.blockDevice} · ${t.table} ${current.table_number}`,

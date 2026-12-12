@@ -1,11 +1,5 @@
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
-import { useParams } from "react-router-dom";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useParams } from 'react-router-dom';
 import {
   addLine,
   cartCount,
@@ -16,7 +10,7 @@ import {
   toOrderPayload,
   type CartLine,
   type CustomerMenuItem,
-} from "../lib/cart";
+} from '../lib/cart';
 import {
   cachedTable,
   callStaff,
@@ -32,23 +26,17 @@ import {
   requestBill,
   type MySession,
   type TableInfo,
-} from "../lib/customer";
-import { errorCode, friendlyError } from "../lib/errors";
-import { formatRupees } from "../lib/format";
-import {
-  isNetworkError,
-  newId,
-  readJson,
-  useOnline,
-  writeJson,
-} from "../lib/net";
-import { t } from "../lib/strings";
-import { Button, EmptyState, IconBack, Skeleton } from "../ui";
-import { CartSheet } from "./CartSheet";
-import { ItemSheet } from "./ItemSheet";
-import { CallButton, CallSheet, CallStatus } from "./CallStaff";
-import { MenuList } from "./MenuList";
-import { OrderView } from "./OrderView";
+} from '../lib/customer';
+import { errorCode, friendlyError } from '../lib/errors';
+import { formatRupees } from '../lib/format';
+import { isNetworkError, newId, readJson, useOnline, writeJson } from '../lib/net';
+import { t } from '../lib/strings';
+import { Button, EmptyState, IconBack, Skeleton } from '../ui';
+import { CartSheet } from './CartSheet';
+import { ItemSheet } from './ItemSheet';
+import { CallButton, CallSheet, CallStatus } from './CallStaff';
+import { MenuList } from './MenuList';
+import { OrderView } from './OrderView';
 
 /** An order that was pressed but has not reached the server yet (kept on the phone). */
 interface QueuedOrder {
@@ -66,31 +54,25 @@ const RETRY_MS = 8_000;
 const CALL_POLL_MS = 5_000;
 
 export function CustomerPage() {
-  const token = useParams().qrToken ?? "";
+  const token = useParams().qrToken ?? '';
   const online = useOnline();
   const cartKey = `to.cart.${token}`;
   const queueKey = `to.queue.${token}`;
-  const nameKey = "to.name";
+  const nameKey = 'to.name';
 
   const [info, setInfo] = useState<TableInfo | null>(() => cachedTable(token));
   const [fromCache, setFromCache] = useState(() => cachedTable(token) !== null);
-  const [fatal, setFatal] = useState<"invalid" | "offline" | "error" | null>(
-    null,
-  );
-  const [cart, setCart] = useState<CartLine[]>(
-    () => readJson<CartLine[]>(cartKey) ?? [],
-  );
-  const [queued, setQueued] = useState<QueuedOrder | null>(() =>
-    readJson<QueuedOrder>(queueKey),
-  );
+  const [fatal, setFatal] = useState<'invalid' | 'offline' | 'error' | null>(null);
+  const [cart, setCart] = useState<CartLine[]>(() => readJson<CartLine[]>(cartKey) ?? []);
+  const [queued, setQueued] = useState<QueuedOrder | null>(() => readJson<QueuedOrder>(queueKey));
   const [mine, setMine] = useState<MySession | null>(null);
-  const [view, setView] = useState<"menu" | "order">(() =>
-    readJson<QueuedOrder>(queueKey) ? "order" : "menu",
+  const [view, setView] = useState<'menu' | 'order'>(() =>
+    readJson<QueuedOrder>(queueKey) ? 'order' : 'menu',
   );
   const [openItem, setOpenItem] = useState<CustomerMenuItem | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
-  const [name, setName] = useState(() => readJson<string>(nameKey) ?? "");
-  const [note, setNote] = useState("");
+  const [name, setName] = useState(() => readJson<string>(nameKey) ?? '');
+  const [note, setNote] = useState('');
   const [orderError, setOrderError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [cancelling, setCancelling] = useState(false);
@@ -104,20 +86,16 @@ export function CustomerPage() {
   // warm guest theme on <html> while this page is open (same palette as the owner app)
   useEffect(() => {
     const html = document.documentElement;
-    html.classList.add("theme-guest");
-    return () => html.classList.remove("theme-guest");
+    html.classList.add('theme-guest');
+    return () => html.classList.remove('theme-guest');
   }, []);
 
   // keep the cart on the phone
-  useEffect(
-    () => writeJson(cartKey, cart.length ? cart : null),
-    [cart, cartKey],
-  );
+  useEffect(() => writeJson(cartKey, cart.length ? cart : null), [cart, cartKey]);
   useEffect(() => writeJson(queueKey, queued), [queued, queueKey]);
 
   // a call to staff is on its way: check every few seconds (the phone has no live channel for it)
-  const callLive =
-    mine?.call?.status === "open" || mine?.call?.status === "accepted";
+  const callLive = mine?.call?.status === 'open' || mine?.call?.status === 'accepted';
 
   // ---------- menu (cached first, then fresh) ----------
   const loadTable = useCallback(async () => {
@@ -128,12 +106,12 @@ export function CustomerPage() {
       setFatal(null);
       setCart((c) => reconcileCart(c, fresh.menu));
     } catch (e) {
-      if (errorCode(e) === "QR_INVALID") {
-        setFatal("invalid");
+      if (errorCode(e) === 'QR_INVALID') {
+        setFatal('invalid');
         setInfo(null);
       } else if (isNetworkError(e)) {
-        if (!cachedTable(token)) setFatal("offline");
-      } else if (!cachedTable(token)) setFatal("error");
+        if (!cachedTable(token)) setFatal('offline');
+      } else if (!cachedTable(token)) setFatal('error');
     }
   }, [token]);
 
@@ -146,7 +124,10 @@ export function CustomerPage() {
       // Coming back to the page (or a reload) while an order is running: show its status first.
       if (firstSession.current) {
         firstSession.current = false;
-        if (m.session) setView("order");
+        // Only a RUNNING bill opens the status page. A paid / closed bill never does:
+        // the next guest scanning on this phone must land on the menu, fresh.
+        const st = m.session?.status;
+        if (st === 'open' || st === 'bill_requested') setView('order');
       }
     } catch {
       /* offline or bot check pending: keep what we have, try again later */
@@ -161,22 +142,19 @@ export function CustomerPage() {
   // refresh on a timer, when the tab comes back and when the internet returns
   useEffect(() => {
     const refresh = () => {
-      if (document.visibilityState === "visible") void loadMine();
+      if (document.visibilityState === 'visible') void loadMine();
     };
     const back = () => {
       void loadTable();
       void loadMine();
     };
-    const timer = window.setInterval(
-      refresh,
-      callLive ? CALL_POLL_MS : POLL_MS,
-    );
-    document.addEventListener("visibilitychange", refresh);
-    window.addEventListener("online", back);
+    const timer = window.setInterval(refresh, callLive ? CALL_POLL_MS : POLL_MS);
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('online', back);
     return () => {
       window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", refresh);
-      window.removeEventListener("online", back);
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('online', back);
     };
   }, [loadMine, loadTable, callLive]);
 
@@ -204,7 +182,7 @@ export function CustomerPage() {
         });
         setQueued(null);
         setCart([]);
-        setNote("");
+        setNote('');
         setOrderError(null);
         await loadMine();
       } catch (e) {
@@ -212,7 +190,7 @@ export function CustomerPage() {
           // The restaurant said no (e.g. item ran out): give the cart back with the reason.
           setQueued(null);
           setOrderError(friendlyError(e));
-          setView("menu");
+          setView('menu');
           setCartOpen(true);
           void loadTable();
         }
@@ -229,10 +207,10 @@ export function CustomerPage() {
     if (!queued) return;
     const tryNow = () => void send(queued);
     const timer = window.setInterval(tryNow, RETRY_MS);
-    window.addEventListener("online", tryNow);
+    window.addEventListener('online', tryNow);
     return () => {
       window.clearInterval(timer);
-      window.removeEventListener("online", tryNow);
+      window.removeEventListener('online', tryNow);
     };
   }, [queued, send]);
 
@@ -254,7 +232,7 @@ export function CustomerPage() {
     };
     setQueued(q); // saved on the phone first, so nothing is lost if the net drops now
     setCartOpen(false);
-    setView("order");
+    setView('order');
     sendingRef.current = false;
     await send(q);
   };
@@ -325,30 +303,26 @@ export function CustomerPage() {
   };
 
   // ---------- screens ----------
-  if (fatal === "invalid")
+  if (fatal === 'invalid')
     return (
       <Shell>
         <EmptyState title={t.qrInvalidTitle} body={t.qrInvalidBody} />
       </Shell>
     );
   if (!info) {
-    if (fatal === "offline" || fatal === "error")
+    if (fatal === 'offline' || fatal === 'error')
       return (
         <Shell>
           <EmptyState
-            title={fatal === "offline" ? t.noInternetTitle : t.genericError}
-            body={fatal === "offline" ? t.customerOffline : undefined}
+            title={fatal === 'offline' ? t.noInternetTitle : t.genericError}
+            body={fatal === 'offline' ? t.customerOffline : undefined}
             action={<Button onClick={() => void loadTable()}>{t.retry}</Button>}
           />
         </Shell>
       );
     return (
       <Shell>
-        <div
-          role="status"
-          aria-label={t.loading}
-          className="flex flex-col gap-4"
-        >
+        <div role="status" aria-label={t.loading} className="flex flex-col gap-4">
           <Skeleton className="h-20 w-full" />
           <Skeleton className="h-12 w-full" />
           {[0, 1, 2, 3].map((i) => (
@@ -358,7 +332,7 @@ export function CustomerPage() {
       </Shell>
     );
   }
-  if (info.ordering_status === "paused")
+  if (info.ordering_status === 'paused')
     return (
       <Shell>
         <Header info={info} />
@@ -366,11 +340,10 @@ export function CustomerPage() {
       </Shell>
     );
 
-  const canOrder = info.ordering_status === "open" && !queued;
+  const canOrder = info.ordering_status === 'open' && !queued;
   const ownerOnline = mine?.owner_online ?? info.owner_online;
   const bill = mine?.session ?? null;
-  const activeBill =
-    bill && (bill.status === "open" || bill.status === "bill_requested");
+  const activeBill = bill && (bill.status === 'open' || bill.status === 'bill_requested');
   const count = cartCount(cart);
 
   return (
@@ -386,7 +359,7 @@ export function CustomerPage() {
               {t.wifiName}: <strong>{info.guest_wifi.name}</strong>
               {info.guest_wifi.password && (
                 <>
-                  {" · "}
+                  {' · '}
                   {t.wifiPassword}: <strong>{info.guest_wifi.password}</strong>
                 </>
               )}
@@ -407,11 +380,7 @@ export function CustomerPage() {
         info={info}
         action={
           <CallButton
-            disabled={
-              !online ||
-              mine?.call?.status === "open" ||
-              mine?.call?.status === "accepted"
-            }
+            disabled={!online || mine?.call?.status === 'open' || mine?.call?.status === 'accepted'}
             onClick={() => {
               setCallError(null);
               setCallOpen(true);
@@ -419,7 +388,7 @@ export function CustomerPage() {
           />
         }
       />
-      {mine?.call && mine.call.status !== "cancelled" && (
+      {mine?.call && mine.call.status !== 'cancelled' && (
         <CallStatus
           call={mine.call}
           cancelling={callCancelling}
@@ -427,11 +396,11 @@ export function CustomerPage() {
         />
       )}
 
-      {view === "order" ? (
+      {view === 'order' ? (
         <>
           <button
             type="button"
-            onClick={() => setView("menu")}
+            onClick={() => setView('menu')}
             className="inline-flex min-h-11 items-center gap-2 self-start font-bold text-accent-text"
           >
             <IconBack size={20} />
@@ -454,40 +423,39 @@ export function CustomerPage() {
             onRequestBill={() => void doRequestBill()}
             onCancel={(id) => void doCancel(id)}
             onAskCancel={doAskCancel}
-            onAddMore={() => setView("menu")}
+            onAddMore={() => setView('menu')}
             myRating={mine?.my_rating ?? null}
             onRated={() => void loadMine()}
           />
         </>
       ) : (
         <>
-          {info.ordering_status === "table_closed" && (
-            <p
-              role="status"
-              className="rounded-2xl bg-info-soft p-3 text-base font-bold text-info"
-            >
+          {info.ordering_status === 'table_closed' && (
+            <p role="status" className="rounded-2xl bg-info-soft p-3 text-base font-bold text-info">
               {t.tableClosedBanner}
             </p>
           )}
-          {fromCache && !online && (
-            <p className="text-sm text-muted">{t.showingSavedMenu}</p>
+          {fromCache && !online && <p className="text-sm text-muted">{t.showingSavedMenu}</p>}
+          {bill && !activeBill && !queued && (
+            <button
+              type="button"
+              onClick={() => setView('order')}
+              className="self-start text-sm font-bold text-muted underline underline-offset-4"
+            >
+              {t.lastBillLink} #{bill.bill_no}
+            </button>
           )}
           {(activeBill || queued) && (
             <button
               type="button"
-              onClick={() => setView("order")}
+              onClick={() => setView('order')}
               className="guest-up flex min-h-14 items-center gap-3 rounded-2xl bg-[#1b1b23] px-4 text-left font-bold text-white shadow-card"
             >
-              <span
-                aria-hidden
-                className="relative grid h-8 w-8 place-items-center"
-              >
+              <span aria-hidden className="relative grid h-8 w-8 place-items-center">
                 <span className="guest-ring absolute inset-0 rounded-full bg-[#ffb21e]" />
                 <span className="relative h-3 w-3 rounded-full bg-[#ffb21e]" />
               </span>
-              <span className="flex-1">
-                {queued ? t.queuedTitle : t.yourOrder}
-              </span>
+              <span className="flex-1">{queued ? t.queuedTitle : t.yourOrder}</span>
               <span aria-hidden className="text-xl text-[#ffb21e]">
                 ›
               </span>
@@ -516,7 +484,7 @@ export function CustomerPage() {
         </>
       )}
 
-      {view === "menu" && count > 0 && canOrder && (
+      {view === 'menu' && count > 0 && canOrder && (
         <div className="guest-up fixed inset-x-0 bottom-0 z-30 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <button
             type="button"
@@ -532,12 +500,9 @@ export function CustomerPage() {
             </span>
             <span className="flex min-w-0 flex-1 flex-col text-left">
               <span className="text-base font-extrabold">
-                {count} {count === 1 ? t.itemCount : t.itemsCount} ·{" "}
-                {formatRupees(cartTotal(cart))}
+                {count} {count === 1 ? t.itemCount : t.itemsCount} · {formatRupees(cartTotal(cart))}
               </span>
-              <span className="text-xs font-medium text-white/65">
-                {t.taxNoteShort}
-              </span>
+              <span className="text-xs font-medium text-white/65">{t.taxNoteShort}</span>
             </span>
             <span className="inline-flex items-center gap-1 text-sm font-extrabold text-[#ffb21e]">
               {t.viewCart}
@@ -596,10 +561,10 @@ function Shell({ children }: { children: ReactNode }) {
 
 function greeting(): string {
   const h = Number(
-    new Intl.DateTimeFormat("en-GB", {
-      timeZone: "Asia/Kolkata",
-      hour: "2-digit",
-      hourCycle: "h23",
+    new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Kolkata',
+      hour: '2-digit',
+      hourCycle: 'h23',
     }).format(new Date()),
   );
   return h < 12 ? t.guestMorning : h < 17 ? t.guestAfternoon : t.guestEvening;
@@ -637,24 +602,18 @@ function Header({ info, action }: { info: TableInfo; action?: ReactNode }) {
             {info.restaurant.name}
           </h1>
           <p className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-[#1b1b23] px-2.5 py-0.5 text-xs font-extrabold text-white">
-            <span
-              aria-hidden
-              className="h-1.5 w-1.5 rounded-full bg-[#ffb21e]"
-            />
+            <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-[#ffb21e]" />
             <span>
               {t.tableNo} {info.table.number}
             </span>
             {info.table.label && (
-              <span className="font-medium text-white/70">
-                · {info.table.label}
-              </span>
+              <span className="font-medium text-white/70">· {info.table.label}</span>
             )}
           </p>
         </div>
       </div>
       <p className="relative mt-3 pr-24 text-sm font-semibold leading-snug text-[#1b1b23]/85">
-        <span className="font-extrabold text-[#1b1b23]">{greeting()}!</span>{" "}
-        {t.guestHero}
+        <span className="font-extrabold text-[#1b1b23]">{greeting()}!</span> {t.guestHero}
       </p>
       {action}
     </header>
@@ -670,21 +629,8 @@ function HeroDish() {
       className="guest-float pointer-events-none absolute -right-1 bottom-1 h-28 w-auto"
     >
       <ellipse cx="60" cy="100" rx="44" ry="6" fill="#1b1b23" opacity="0.12" />
-      <path
-        d="M14 58h92a46 36 0 0 1-92 0z"
-        fill="#fff"
-        stroke="#1b1b23"
-        strokeWidth="2.5"
-      />
-      <ellipse
-        cx="60"
-        cy="58"
-        rx="46"
-        ry="9"
-        fill="#f25c54"
-        stroke="#1b1b23"
-        strokeWidth="2.5"
-      />
+      <path d="M14 58h92a46 36 0 0 1-92 0z" fill="#fff" stroke="#1b1b23" strokeWidth="2.5" />
+      <ellipse cx="60" cy="58" rx="46" ry="9" fill="#f25c54" stroke="#1b1b23" strokeWidth="2.5" />
       <path
         d="M42 55l6 4M62 52l-3 6M76 56l6-2"
         stroke="#4caf50"
@@ -698,10 +644,7 @@ function HeroDish() {
         strokeLinecap="round"
         fill="none"
       />
-      <path
-        d="M100 14l2.5 6.5 6.5 2.5-6.5 2.5-2.5 6.5-2.5-6.5-6.5-2.5 6.5-2.5z"
-        fill="#fff"
-      />
+      <path d="M100 14l2.5 6.5 6.5 2.5-6.5 2.5-2.5 6.5-2.5-6.5-6.5-2.5 6.5-2.5z" fill="#fff" />
       <path d="M16 20l2 5 5 2-5 2-2 5-2-5-5-2 5-2z" fill="#fff" />
     </svg>
   );
