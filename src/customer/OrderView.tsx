@@ -7,6 +7,7 @@ import { downloadReceipt, type ReceiptRestaurant } from '../lib/receipt';
 import { t } from '../lib/strings';
 import { Badge, Button } from '../ui';
 import { RateCard } from './RateCard';
+import { GoogleReviewCard, ReceiptCard } from './ThankYou';
 
 const ROUND_TEXT: Record<BillRound['status'], string> = {
   pending: t.orderWaiting,
@@ -308,7 +309,10 @@ export function OrderView({
   requesting,
   myRating = null,
   onRated,
+  googleReviewUrl = null,
 }: {
+  /** Shop's Google Maps review link (owner setting). Shown after paying. */
+  googleReviewUrl?: string | null;
   myRating?: { stars: number; comment: string | null } | null;
   onRated?: () => void;
   bill: Bill | null;
@@ -380,10 +384,18 @@ export function OrderView({
             {bill.status === 'paid' ? t.paidThanks : t.closedUnpaidTitle}
           </p>
           {bill.status === 'paid' && <p className="text-[15px] text-muted">{t.paidBody}</p>}
-          {bill.status === 'paid' && <ReceiptLink bill={bill} restaurant={restaurant} />}
+          {bill.status === 'paid' && (
+            <p className="mt-1 rounded-full bg-surface px-3 py-1 text-sm font-extrabold text-ink-2 shadow-card">
+              {t.receiptDineIn} · {t.billNo} #{bill.bill_no} · {formatRupees(bill.grand_total)}
+            </p>
+          )}
         </div>
         {bill.status === 'paid' && (
-          <RateCard sessionId={bill.id} mine={myRating} onSaved={() => onRated?.()} />
+          <>
+            <ReceiptCard download={() => downloadReceipt(bill, restaurant)} />
+            <GoogleReviewCard url={googleReviewUrl} />
+            <RateCard sessionId={bill.id} mine={myRating} onSaved={() => onRated?.()} />
+          </>
         )}
         <Progress step={bill.status === 'paid' ? 4 : 3} />
         <div className="guest-up rounded-3xl border border-line/70 bg-surface p-4 shadow-card">
@@ -547,38 +559,5 @@ export function OrderView({
         </Button>
       )}
     </div>
-  );
-}
-
-/** Small text link under "Paid, thank you!" that downloads the receipt image. */
-function ReceiptLink({ bill, restaurant }: { bill: Bill; restaurant: ReceiptRestaurant }) {
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
-  return (
-    <>
-      <button
-        type="button"
-        disabled={busy}
-        onClick={async () => {
-          setBusy(true);
-          setFailed(false);
-          try {
-            await downloadReceipt(bill, restaurant);
-          } catch {
-            setFailed(true);
-          } finally {
-            setBusy(false);
-          }
-        }}
-        className="mt-1 min-h-11 px-2 text-sm font-bold text-accent-text underline underline-offset-4 disabled:no-underline disabled:opacity-70"
-      >
-        {busy ? t.preparingReceipt : t.downloadReceipt}
-      </button>
-      {failed && (
-        <p role="alert" className="text-sm text-danger">
-          {t.receiptFailed}
-        </p>
-      )}
-    </>
   );
 }

@@ -820,6 +820,57 @@ export const en = {
   unpaidReasons: 'Guest left without paying|Will pay later|Complimentary',
   unpaidBlock: 'Also block the phone(s) that ordered on this bill',
   unpaidConfirm: 'Close bill',
+  // Google review + parcel pay mode (settings)
+  reviewSection: 'Google reviews (optional)',
+  reviewHelp:
+    'After paying, guests see a "Review us on Google" button that opens this link. Leave empty to hide it.',
+  googleReviewLabel: 'Google Maps review link',
+  googleReviewHelp:
+    'Google Maps → your shop → Share → copy the link. Or Google Business Profile → "Ask for reviews".',
+  googleReviewInvalid: 'Paste a Google link (starts with https:// and is on google.com, g.page or goo.gl).',
+  googleReviewTest: 'Open link to check',
+  parcelPayTitle: 'Parcel payment',
+  parcelPayBefore: 'Pay first',
+  parcelPayBeforeHelp: 'Accept → guest pays → you cook → ready → hand over.',
+  parcelPayPickup: 'Pay at pickup',
+  parcelPayPickupHelp: 'Accept → you cook → ready → guest pays at the counter → hand over.',
+  parcelPayChangeNote: 'Parcels already ordered keep their old way. New parcels use this.',
+  // kitchen board: pay at pickup
+  parcelPayAtPickup: 'Pay at pickup',
+  parcelCollectAtPickup: 'Collect at the counter',
+  parcelUnpaid: 'Not paid yet',
+  // guest: pay at pickup
+  parcelPrepPayLater: 'Being prepared · pay when you collect',
+  parcelReadyPayBody: 'Pay at the counter and tell your token to collect your parcel.',
+  parcelReadyPayAmount: 'To pay',
+  parcelStepCollect: 'Pay & collect',
+  parcelFinishFirstPickup: 'Wait till the restaurant accepts your last order',
+  // thank-you screens
+  thanksHi: 'Thank you',
+  thanksParcelTitle: 'Enjoy your meal!',
+  thanksParcelBody: 'Your parcel has been handed over. Hope to see you again soon.',
+  thanksTableTitle: 'Thanks for dining with us!',
+  thanksItems: 'items',
+  thanksItem: 'item',
+  thanksPaidVia: 'Paid',
+  thanksReceiptTitle: 'Your receipt',
+  thanksReceiptBody: 'Save it as an image on your phone.',
+  thanksOrderAgain: 'Order again',
+  googleReviewTitle: 'Liked it? Tell others on Google',
+  googleReviewBody: 'Takes 30 seconds and helps this small business a lot.',
+  googleReviewButton: 'Review on Google Maps',
+  // receipt image
+  receiptDineIn: 'DINE-IN',
+  receiptParcel: 'PARCEL · TAKEAWAY',
+  receiptToken: 'Token',
+  receiptBill: 'Bill',
+  receiptDate: 'Date',
+  receiptTime: 'Time',
+  receiptGuest: 'Guest',
+  receiptItem: 'Item',
+  receiptQty: 'Qty',
+  receiptAmount: 'Amount',
+  receiptTotalPaid: 'Total paid',
 } as const;
 
 export type Strings = typeof en;

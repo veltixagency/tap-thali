@@ -90,7 +90,24 @@ export const settingsSchema = z.object({
     .max(63)
     .optional()
     .transform((v) => (v ? v : null)),
+  google_review_url: z
+    .string()
+    .trim()
+    .max(500)
+    .optional()
+    .transform((v) => (v ? v : null))
+    .refine((v) => v === null || isGoogleReviewUrl(v), t.googleReviewInvalid),
+  parcel_pay_mode: z.enum(['before', 'pickup']).default('before'),
 });
+
+/** Same rule as the database: an https link on a Google domain (google.com, maps.app.goo.gl, g.page …). */
+export function isGoogleReviewUrl(v: string): boolean {
+  return (
+    v.length >= 12 &&
+    v.length <= 500 &&
+    /^https:\/\/([a-z0-9-]+\.)*(google\.[a-z]{2,3}(\.[a-z]{2})?|goo\.gl|g\.page|g\.co)(\/\S*)?$/.test(v)
+  );
+}
 
 export const tableCountSchema = z.coerce.number().int().min(1).max(200);
 

@@ -477,6 +477,7 @@ export function CustomerPage() {
               setCallOpen(true);
             }}
             myRating={mine?.my_rating ?? null}
+            googleReviewUrl={info.google_review_url ?? null}
             onRated={() => void loadMine()}
           />
         </>

@@ -35,6 +35,12 @@ export interface Parcel {
   due: number;
   created_at: string;
   ready_at: string | null;
+  /** When it was handed over (or closed after payment). */
+  handed_at?: string | null;
+  /** 'before' = pay first · 'pickup' = pay at the counter when collecting. Older rows: before. */
+  pay_mode?: 'before' | 'pickup';
+  /** This parcel's guest rating, if any. */
+  rating?: { stars: number; comment: string | null } | null;
   rounds: ParcelRound[];
   upi: { upi_id: string; payee_name: string; amount: number; note: string } | null;
 }
@@ -45,21 +51,59 @@ export interface ParcelInfo {
     logo_url: string | null;
     brand_color: string;
     tax_percent: number;
+    google_review_url?: string | null;
+    parcel_pay_mode?: 'before' | 'pickup';
   };
   ordering_status: 'open' | 'paused' | 'shop_closed';
   menu: CustomerCategory[];
   parcel: Parcel | null;
+  /** Nothing going: this phone's parcel collected in the last 3 hours (thank-you screen). */
+  last_parcel?: Parcel | null;
   server_time: string;
 }
 
-/** What the guest should see / the owner should do next for this parcel. */
+export const isPayAtPickup = (p: Pick<Parcel, 'pay_mode'>) => p.pay_mode === 'pickup';
+
+/**
+ * What the guest should see / the owner should do next for this parcel.
+ * Pay first:      new → pay → preparing → ready → done
+ * Pay at pickup:  new → preparing → ready (pay at the counter) → done
+ */
 export type ParcelStage = 'new' | 'pay' | 'preparing' | 'ready' | 'done';
 export function parcelStage(p: Parcel): ParcelStage {
   if (p.status === 'handed' || p.status === 'closed') return 'done';
   if (p.status === 'ready') return 'ready';
   if (p.rounds.some((r) => r.status === 'pending')) return 'new';
-  if (p.rounds.some((r) => r.status === 'accepted')) return 'pay';
+  if (!isPayAtPickup(p) && p.rounds.some((r) => r.status === 'accepted')) return 'pay';
   return 'preparing';
+}
+
+/** Accepted rounds: what the kitchen makes (paid ones, plus unpaid ones in pay-at-pickup). */
+export function parcelCookItems(p: Parcel): ParcelItem[] {
+  const pickup = isPayAtPickup(p);
+  return p.rounds
+    .filter((r) => r.status === 'paid' || (pickup && r.status === 'accepted'))
+    .flatMap((r) => r.items);
+}
+
+/** Can this phone add more to its running parcel right now? */
+export function parcelCanAddOn(p: Parcel): boolean {
+  return p.status === 'open' && parcelStage(p) === 'preparing';
+}
+
+export async function rateParcel(
+  parcelId: string,
+  stars: number,
+  comment: string,
+): Promise<{ stars: number; comment: string | null }> {
+  await ensureCustomerLogin();
+  return must(
+    await customerDb().rpc('customer_rate_parcel', {
+      p_parcel_id: parcelId,
+      p_stars: stars,
+      p_comment: comment.trim() || null,
+    }),
+  ) as { stars: number; comment: string | null };
 }
 
 export const parcelUrl = (origin: string, token: string) =>

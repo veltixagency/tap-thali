@@ -23,10 +23,14 @@ function Star({ filled, size = 34 }: { filled: boolean; size?: number }) {
 /** Optional 1–5 star rating with a short comment, shown after the bill is paid. */
 export function RateCard({
   sessionId,
+  save,
   mine,
   onSaved,
 }: {
-  sessionId: string;
+  /** Table bill being rated (uses rateBill). */
+  sessionId?: string;
+  /** Or any other save call, e.g. a parcel rating. */
+  save?: (stars: number, comment: string) => Promise<{ stars: number; comment: string | null }>;
   mine: { stars: number; comment: string | null } | null;
   onSaved: () => void;
 }) {
@@ -72,7 +76,7 @@ export function RateCard({
     setBusy(true);
     setError(null);
     try {
-      const r = await rateBill(sessionId, stars, comment);
+      const r = save ? await save(stars, comment) : await rateBill(sessionId ?? '', stars, comment);
       setSaved(r);
       setEditing(false);
       onSaved();

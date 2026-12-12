@@ -22,6 +22,8 @@ export interface TableInfo {
   my_device_in_session: boolean;
   owner_online: boolean;
   guest_wifi: { name: string; password: string | null } | null;
+  /** Shop's Google Maps review link (optional, owner setting). */
+  google_review_url?: string | null;
   menu: CustomerCategory[];
 }
 

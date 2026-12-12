@@ -10,6 +10,8 @@ import {
   type PendingOrder,
 } from '../lib/live';
 import {
+  isPayAtPickup,
+  parcelCookItems,
   parcelDecide,
   parcelPaid,
   parcelStage,
@@ -24,6 +26,7 @@ import { CancelCard, InboxCard } from './OrderInbox';
 /*
  * Option C — kitchen board. Every order moves left → right:
  *   🔔 New  →  💳 To pay (parcels only)  →  🍳 Preparing  →  ✅ Ready (parcels)
+ * "Pay at pickup" parcels skip To pay: they cook first and are paid on the Ready card.
  * Yellow strip = table, purple = parcel, red = late / cancel, green = ready.
  */
 
@@ -87,10 +90,16 @@ export function KitchenBoard({
     const pending = p.rounds.find((r) => r.status === 'pending');
     const accepted = p.rounds.find((r) => r.status === 'accepted');
     if (pending) newParcels.push({ p, r: pending });
-    if (accepted) toPay.push({ p, r: accepted });
+    const pickup = isPayAtPickup(p);
+    if (accepted && !pickup) toPay.push({ p, r: accepted });
     const stage = parcelStage(p);
     if (p.status === 'ready') ready.push(p);
-    else if (p.paid_total > 0 && (stage === 'preparing' || pending || accepted)) preparing.push(p);
+    else if (
+      pickup
+        ? Boolean(accepted) || p.paid_total > 0
+        : p.paid_total > 0 && (stage === 'preparing' || pending || accepted)
+    )
+      preparing.push(p);
   }
   newParcels.sort((a, b) => a.r.placed_at.localeCompare(b.r.placed_at));
 
@@ -263,15 +272,22 @@ export function KitchenBoard({
             </div>
           ))}
           {preparing.map((p) => {
-            const waiting = p.rounds.some((r) => r.status === 'pending' || r.status === 'accepted');
+            const pickup = isPayAtPickup(p);
+            const waiting = p.rounds.some(
+              (r) => r.status === 'pending' || (!pickup && r.status === 'accepted'),
+            );
             return (
               <ParcelShell key={p.id} p={p} tone="prep" now={now} placedAt={p.created_at}>
-                <p className="text-xs font-extrabold text-[#1e7a44]">
-                  {t.paid} {formatRupees(p.paid_total)}
-                </p>
-                <Items
-                  items={p.rounds.filter((r) => r.status === 'paid').flatMap((r) => r.items)}
-                />
+                {pickup && p.due > 0 ? (
+                  <p className="text-xs font-extrabold text-[#8a5a00]">
+                    {t.parcelPayAtPickup} · {t.parcelUnpaid} {formatRupees(p.due)}
+                  </p>
+                ) : (
+                  <p className="text-xs font-extrabold text-[#1e7a44]">
+                    {t.paid} {formatRupees(p.paid_total)}
+                  </p>
+                )}
+                <Items items={parcelCookItems(p)} />
                 {waiting ? (
                   <p className="rounded-xl bg-[#f7f5ff] p-2 text-xs font-bold text-[#4b3fb0]">
                     {t.parcelAddOnWaiting}
@@ -305,34 +321,66 @@ export function KitchenBoard({
           tone="bg-[#e3f4ea] text-[#1e7a44]"
         >
           {ready.length === 0 && <p className="px-1 text-xs text-muted">{t.colReadyEmpty}</p>}
-          {ready.map((p) => (
-            <ParcelShell
-              key={p.id}
-              p={p}
-              tone="ready"
-              now={now}
-              placedAt={p.ready_at ?? p.created_at}
-            >
-              <p className="text-sm font-extrabold text-[#1e7a44]">
-                {t.callToken} {p.token_no}
-              </p>
-              <Items items={p.rounds.filter((r) => r.status === 'paid').flatMap((r) => r.items)} />
-              <Action
-                busy={busy === p.id}
-                disabled={busy !== null}
-                className="bg-[#1e7a44]"
-                onClick={() =>
-                  void run(
-                    p.id,
-                    () => parcelStatus(p.id, 'handed'),
-                    `P-${p.token_no} · ${t.handedOver}`,
-                  )
-                }
+          {ready.map((p) => {
+            // pay at pickup: take the money on this card first, then hand over
+            const unpaid = isPayAtPickup(p)
+              ? p.rounds.find((r) => r.status === 'accepted')
+              : undefined;
+            if (unpaid)
+              return (
+                <PayCard
+                  key={unpaid.id}
+                  p={p}
+                  r={unpaid}
+                  ready
+                  canPay={canPay}
+                  busy={busy === unpaid.id}
+                  disabled={busy !== null}
+                  onPaid={(token, method) =>
+                    void run(
+                      unpaid.id,
+                      () => parcelPaid(unpaid.id, token, method),
+                      `P-${p.token_no} · ${t.paid}`,
+                    )
+                  }
+                  onLeft={() =>
+                    void run(
+                      unpaid.id,
+                      () => parcelStatus(p.id, 'closed'),
+                      `P-${p.token_no} · ${t.parcelClosed}`,
+                    )
+                  }
+                />
+              );
+            return (
+              <ParcelShell
+                key={p.id}
+                p={p}
+                tone="ready"
+                now={now}
+                placedAt={p.ready_at ?? p.created_at}
               >
-                ✓ {t.handedOver}
-              </Action>
-            </ParcelShell>
-          ))}
+                <p className="text-sm font-extrabold text-[#1e7a44]">
+                  {t.callToken} {p.token_no}
+                </p>
+                <Items items={parcelCookItems(p)} />
+                <Action
+                  busy={busy === p.id}
+                  disabled={busy !== null}
+                  className="bg-[#1e7a44]"
+                  onClick={() =>
+                    void run(
+                      p.id,
+                      () => parcelStatus(p.id, 'handed'),
+                      `P-${p.token_no} · ${t.handedOver}`,
+                    )
+                  }
+                >
+                  ✓ {t.handedOver}
+                </Action>
+              </ParcelShell>
+            );
+          })}
         </Column>
       </div>
     </section>
@@ -531,9 +579,12 @@ function PayCard({
   disabled,
   onPaid,
   onLeft,
+  ready = false,
 }: {
   p: Parcel;
   r: ParcelRound;
+  /** Pay-at-pickup parcel that is ready: collect at the counter, then hand over. */
+  ready?: boolean;
   canPay: boolean;
   busy: boolean;
   disabled: boolean;
@@ -557,7 +608,17 @@ function PayCard({
     onPaid(p.token_no, method);
   }
   return (
-    <ParcelShell p={p} tone="pay" now={Date.now()} placedAt={r.placed_at}>
+    <ParcelShell
+      p={p}
+      tone={ready ? 'ready' : 'pay'}
+      now={Date.now()}
+      placedAt={ready ? (p.ready_at ?? r.placed_at) : r.placed_at}
+    >
+      {ready && (
+        <p className="text-sm font-extrabold text-[#1e7a44]">
+          {t.callToken} {p.token_no} · {t.parcelCollectAtPickup}
+        </p>
+      )}
       <p className="text-sm font-extrabold">
         {t.collect} <span className="tabular-nums">{formatRupees(r.total)}</span>
         {p.paid_total > 0 && <span className="text-xs text-[#4b3fb0]"> · {t.parcelAddOn}</span>}

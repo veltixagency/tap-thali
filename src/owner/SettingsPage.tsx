@@ -3,12 +3,13 @@ import * as api from '../lib/api';
 import { friendlyError } from '../lib/errors';
 import { ACCEPTED_TYPES, compressImage } from '../lib/image';
 import { t } from '../lib/strings';
-import { fieldErrors, settingsSchema } from '../lib/validation';
+import { fieldErrors, isGoogleReviewUrl, settingsSchema } from '../lib/validation';
 import { useAuth } from '../lib/auth';
 import {
   Button,
   IconMoon,
   IconPin,
+  IconStar,
   IconStore,
   IconSun,
   IconWallet,
@@ -37,6 +38,8 @@ export function SettingsPage() {
     geo_radius_m: String(restaurant.geo_radius_m),
     guest_wifi_name: restaurant.guest_wifi_name ?? '',
     guest_wifi_password: restaurant.guest_wifi_password ?? '',
+    google_review_url: restaurant.google_review_url ?? '',
+    parcel_pay_mode: restaurant.parcel_pay_mode ?? 'before',
   });
   const [geo, setGeo] = useState<{ lat: number | null; lng: number | null }>({
     lat: restaurant.geo_lat,
@@ -134,6 +137,7 @@ export function SettingsPage() {
           { id: 'payment', label: t.paymentSection },
           { id: 'ordering', label: t.orderingSection },
           { id: 'wifi', label: t.wifiSection },
+          { id: 'reviews', label: t.reviewSection },
           { id: 'staff', label: t.staffSection },
           { id: 'blocked', label: t.blockedSection },
         ]
@@ -319,6 +323,47 @@ export function SettingsPage() {
                     />
                   </div>
                   <p className="-mt-2 text-sm text-muted">{t.taxHelp}</p>
+                  <fieldset className="rounded-2xl bg-surface-2 p-4">
+                    <legend className="sr-only">{t.parcelPayTitle}</legend>
+                    <p aria-hidden className="mb-3 font-bold">
+                      🛍 {t.parcelPayTitle}
+                    </p>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {(
+                        [
+                          { id: 'before', label: t.parcelPayBefore, help: t.parcelPayBeforeHelp },
+                          { id: 'pickup', label: t.parcelPayPickup, help: t.parcelPayPickupHelp },
+                        ] as const
+                      ).map((o) => (
+                        <label
+                          key={o.id}
+                          className={`flex min-h-11 cursor-pointer gap-3 rounded-2xl border-2 bg-surface p-3 transition ${
+                            form.parcel_pay_mode === o.id
+                              ? 'border-[#6d4aff] shadow-card'
+                              : 'border-transparent'
+                          }`}
+                        >
+                          <input
+                            type="radio"
+                            name="parcel_pay_mode"
+                            value={o.id}
+                            checked={form.parcel_pay_mode === o.id}
+                            onChange={() => set('parcel_pay_mode', o.id)}
+                            className="mt-1 h-5 w-5 shrink-0 accent-[#6d4aff]"
+                          />
+                          <span>
+                            <span className="block font-extrabold">{o.label}</span>
+                            <span className="block text-sm text-muted">{o.help}</span>
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                    {form.parcel_pay_mode !== restaurant.parcel_pay_mode && (
+                      <p className="mt-2 text-sm font-semibold text-ink-2">
+                        {t.parcelPayChangeNote}
+                      </p>
+                    )}
+                  </fieldset>
                 </div>
               </SettingsCard>
 
@@ -384,6 +429,39 @@ export function SettingsPage() {
                     onChange={(e) => set('guest_wifi_password', e.target.value)}
                     error={errors.guest_wifi_password}
                   />
+                </div>
+              </SettingsCard>
+
+              <SettingsCard
+                id="reviews"
+                icon={<IconStar size={22} />}
+                tone="amber"
+                title={t.reviewSection}
+                help={t.reviewHelp}
+              >
+                <div className="flex flex-col gap-3">
+                  <Input
+                    label={t.googleReviewLabel}
+                    help={t.googleReviewHelp}
+                    value={form.google_review_url}
+                    maxLength={500}
+                    inputMode="url"
+                    autoCapitalize="none"
+                    autoComplete="off"
+                    placeholder="https://g.page/r/…/review"
+                    onChange={(e) => set('google_review_url', e.target.value)}
+                    error={errors.google_review_url}
+                  />
+                  {isGoogleReviewUrl(form.google_review_url.trim()) && (
+                    <a
+                      href={form.google_review_url.trim()}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-11 items-center self-start rounded-xl px-1 text-sm font-bold text-accent-text underline underline-offset-4"
+                    >
+                      {t.googleReviewTest} ↗
+                    </a>
+                  )}
                 </div>
               </SettingsCard>
             </form>

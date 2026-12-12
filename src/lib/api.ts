@@ -51,6 +51,8 @@ export type RestaurantPatch = Partial<
     | 'geo_radius_m'
     | 'guest_wifi_name'
     | 'guest_wifi_password'
+    | 'google_review_url'
+    | 'parcel_pay_mode'
   >
 >;
 

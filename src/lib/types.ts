@@ -17,6 +17,10 @@ export interface Restaurant {
   plan_expires_at: string | null;
   guest_wifi_name: string | null;
   guest_wifi_password: string | null;
+  /** Google Maps review link shown to guests after paying (optional). */
+  google_review_url: string | null;
+  /** Parcels: 'before' = pay first, then cooking · 'pickup' = pay at the counter when collecting. */
+  parcel_pay_mode: 'before' | 'pickup';
   created_at: string;
 }
 

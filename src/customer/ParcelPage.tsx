@@ -17,16 +17,22 @@ import { newId, readJson, writeJson } from '../lib/net';
 import {
   cancelParcelRound,
   fetchParcel,
+  isPayAtPickup,
+  parcelCanAddOn,
   parcelStage,
   placeParcelOrder,
+  rateParcel,
   type Parcel,
   type ParcelInfo,
 } from '../lib/parcel';
+import { downloadParcelReceipt, type ReceiptRestaurant } from '../lib/receipt';
 import { t } from '../lib/strings';
 import { Button, EmptyState, Skeleton } from '../ui';
 import { CartSheet } from './CartSheet';
 import { ItemSheet } from './ItemSheet';
 import { MenuList } from './MenuList';
+import { RateCard } from './RateCard';
+import { GoogleReviewCard, ReceiptCard } from './ThankYou';
 
 const PURPLE = '#6D4AFF';
 
@@ -43,9 +49,10 @@ export function ParcelPage() {
   const [openItem, setOpenItem] = useState<CustomerMenuItem | null>(null);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [view, setView] = useState<'menu' | 'status'>('menu');
+  const [view, setView] = useState<'menu' | 'status' | 'thanks'>('menu');
   const sendingRef = useRef(false);
   const lastStage = useRef<string | null>(null);
+  const wasLive = useRef(false);
 
   useEffect(() => writeJson(cartKey, cart.length ? cart : null), [cart, cartKey]);
 
@@ -60,6 +67,15 @@ export function ParcelPage() {
         navigator.vibrate?.([300, 120, 300, 120, 300]);
       }
       lastStage.current = stage;
+      // staff pressed "Handed over" while this page was open: say thank you
+      const isLive = Boolean(
+        fresh.parcel && fresh.parcel.status !== 'handed' && fresh.parcel.status !== 'closed',
+      );
+      if (isLive) wasLive.current = true;
+      else if (wasLive.current && fresh.last_parcel) {
+        wasLive.current = false;
+        setView('thanks');
+      }
     } catch (e) {
       setFatal(errorCode(e) === 'QR_INVALID' ? 'invalid' : 'error');
     }
@@ -71,15 +87,18 @@ export function ParcelPage() {
 
   const parcel = info?.parcel ?? null;
   const live = parcel && parcel.status !== 'handed' && parcel.status !== 'closed';
+  // collected in the last 3 hours (server decides): the thank-you screen
+  const done = !live ? (info?.last_parcel ?? null) : null;
 
-  // open on the status page while a parcel is going
+  // open on the status page while a parcel is going, on thank-you right after collecting
   const first = useRef(true);
   useEffect(() => {
     if (first.current && info) {
       first.current = false;
       if (live) setView('status');
+      else if (done) setView('thanks');
     }
-  }, [info, live]);
+  }, [info, live, done]);
 
   // poll: fast while the parcel is going, slow otherwise
   useEffect(() => {
@@ -139,8 +158,14 @@ export function ParcelPage() {
       </Shell>
     );
 
-  const canOrder =
-    info.ordering_status === 'open' && (!parcel || !live || parcelStage(parcel) === 'preparing');
+  const canOrder = info.ordering_status === 'open' && (!parcel || !live || parcelCanAddOn(parcel));
+  const receiptShop: ReceiptRestaurant = {
+    name: info.restaurant.name,
+    slug: info.restaurant.slug,
+    logo_url: info.restaurant.logo_url,
+    brand_color: info.restaurant.brand_color,
+    tax_percent: info.restaurant.tax_percent,
+  };
   const count = cartCount(cart);
 
   return (
@@ -169,6 +194,16 @@ export function ParcelPage() {
             {t.parcelToken} {parcel.token_no}
           </button>
         )}
+        {!live && done && view === 'menu' && (
+          <button
+            type="button"
+            onClick={() => setView('thanks')}
+            className="rounded-2xl bg-white px-3 py-2 text-sm font-extrabold"
+            style={{ color: PURPLE }}
+          >
+            🧾 {t.parcelToken} {done.token_no}
+          </button>
+        )}
       </header>
 
       {info.ordering_status === 'shop_closed' && !live ? (
@@ -181,7 +216,20 @@ export function ParcelPage() {
         </div>
       ) : null}
 
-      {view === 'status' && parcel ? (
+      {view === 'thanks' && done ? (
+        <ParcelThanks
+          parcel={done}
+          shop={receiptShop}
+          googleReviewUrl={info.restaurant.google_review_url ?? null}
+          canOrder={info.ordering_status === 'open'}
+          onRated={(r) =>
+            setInfo((i) =>
+              i?.last_parcel ? { ...i, last_parcel: { ...i.last_parcel, rating: r } } : i,
+            )
+          }
+          onOrderAgain={() => setView('menu')}
+        />
+      ) : view === 'status' && parcel ? (
         <ParcelStatus
           parcel={parcel}
           onMenu={() => setView('menu')}
@@ -203,7 +251,8 @@ export function ParcelPage() {
               onClick={() => setView('status')}
               className="rounded-2xl bg-[#eeebfd] p-3 text-left text-[15px] font-bold text-[#4b3fb0]"
             >
-              {t.parcelFinishFirst} → {t.parcelToken} {parcel.token_no}
+              {isPayAtPickup(parcel) ? t.parcelFinishFirstPickup : t.parcelFinishFirst} →{' '}
+              {t.parcelToken} {parcel.token_no}
             </button>
           )}
           <MenuList
@@ -292,12 +341,21 @@ function ParcelStatus({
   error: string | null;
 }) {
   const stage = parcelStage(parcel);
-  const steps: { id: string; label: string }[] = [
-    { id: 'new', label: t.parcelStepOrdered },
-    { id: 'pay', label: t.parcelStepPay },
-    { id: 'preparing', label: t.parcelStepPreparing },
-    { id: 'ready', label: t.parcelStepReady },
-  ];
+  const pickup = isPayAtPickup(parcel);
+  // pay first: Ordered → Pay → Preparing → Ready · pay at pickup: Ordered → Preparing → Ready → Pay & collect
+  const steps: { id: string; label: string }[] = pickup
+    ? [
+        { id: 'new', label: t.parcelStepOrdered },
+        { id: 'preparing', label: t.parcelStepPreparing },
+        { id: 'ready', label: t.parcelStepReady },
+        { id: 'collect', label: t.parcelStepCollect },
+      ]
+    : [
+        { id: 'new', label: t.parcelStepOrdered },
+        { id: 'pay', label: t.parcelStepPay },
+        { id: 'preparing', label: t.parcelStepPreparing },
+        { id: 'ready', label: t.parcelStepReady },
+      ];
   const at = Math.max(
     0,
     steps.findIndex((s) => s.id === (stage === 'done' ? 'ready' : stage)),
@@ -308,15 +366,44 @@ function ParcelStatus({
 
   if (stage === 'ready')
     return (
-      <div className="guest-up flex flex-col items-center gap-2 rounded-[1.75rem] bg-[#f3fbf6] p-7 text-center shadow-card">
-        <span className="grid h-20 w-20 place-items-center rounded-full bg-[#1e7a44] text-4xl text-white">
-          ✓
-        </span>
-        <p className="text-sm font-extrabold uppercase tracking-wide text-[#1e7a44]">
-          {t.parcelReadyTitle}
-        </p>
-        <p className="text-7xl font-extrabold leading-none">{parcel.token_no}</p>
-        <p className="text-[15px] text-ink-2">{t.parcelReadyBody}</p>
+      <div className="flex flex-col gap-3">
+        <div className="guest-up flex flex-col items-center gap-2 rounded-[1.75rem] bg-[#f3fbf6] p-7 text-center shadow-card">
+          <span className="grid h-20 w-20 place-items-center rounded-full bg-[#1e7a44] text-4xl text-white">
+            ✓
+          </span>
+          <p className="text-sm font-extrabold uppercase tracking-wide text-[#1e7a44]">
+            {t.parcelReadyTitle}
+          </p>
+          <p className="text-7xl font-extrabold leading-none">{parcel.token_no}</p>
+          <p className="text-[15px] text-ink-2">
+            {pickup && parcel.due > 0 ? t.parcelReadyPayBody : t.parcelReadyBody}
+          </p>
+        </div>
+        {pickup && parcel.due > 0 && (
+          <div className="guest-up flex flex-col gap-2 rounded-3xl bg-surface p-4 shadow-card">
+            <p className="flex items-baseline justify-between">
+              <span className="text-sm font-extrabold uppercase text-muted">
+                {t.parcelReadyPayAmount}
+              </span>
+              <span className="text-2xl font-extrabold tabular-nums">
+                {formatRupees(parcel.due)}
+              </span>
+            </p>
+            {parcel.upi && (
+              <a
+                href={upiLink(
+                  parcel.upi.upi_id,
+                  parcel.upi.payee_name,
+                  parcel.upi.amount,
+                  parcel.upi.note,
+                )}
+                className="inline-flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-[#1b1b23] text-[15px] font-extrabold text-white"
+              >
+                UPI · {t.payViaUpi} {formatRupees(parcel.due)}
+              </a>
+            )}
+          </div>
+        )}
       </div>
     );
 
@@ -333,7 +420,9 @@ function ParcelStatus({
             ? t.parcelWaitAccept
             : stage === 'pay'
               ? `${t.parcelPleasePay} ${formatRupees(parcel.due)}`
-              : t.parcelPreparing}
+              : pickup
+                ? t.parcelPrepPayLater
+                : t.parcelPreparing}
         </span>
       </div>
 
@@ -391,7 +480,9 @@ function ParcelStatus({
                 {r.status === 'paid'
                   ? `✓ ${t.paid}`
                   : r.status === 'accepted'
-                    ? t.parcelStepPay
+                    ? pickup
+                      ? t.parcelUnpaid
+                      : t.parcelStepPay
                     : t.parcelStepOrdered}
               </span>
             </p>
@@ -419,6 +510,96 @@ function ParcelStatus({
       {stage === 'preparing' && (
         <Button variant="secondary" onClick={onMenu}>
           + {t.parcelAddMore}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/** After the parcel was handed over: thank you → receipt → Google review → stars. */
+function ParcelThanks({
+  parcel,
+  shop,
+  googleReviewUrl,
+  canOrder,
+  onRated,
+  onOrderAgain,
+}: {
+  parcel: Parcel;
+  shop: ReceiptRestaurant;
+  googleReviewUrl: string | null;
+  canOrder: boolean;
+  onRated: (r: { stars: number; comment: string | null }) => void;
+  onOrderAgain: () => void;
+}) {
+  const items = parcel.rounds
+    .filter((r) => r.status === 'paid')
+    .reduce((n, r) => n + r.items.reduce((m, i) => m + i.qty, 0), 0);
+  const name = parcel.customer_name?.trim();
+  return (
+    <div className="flex flex-col gap-3" data-testid="parcel-thanks">
+      <div
+        role="status"
+        className="guest-up relative flex flex-col items-center gap-1 overflow-hidden rounded-[1.75rem] bg-linear-to-b from-[#eeebfd] to-surface p-6 text-center shadow-card"
+      >
+        <svg
+          aria-hidden
+          viewBox="0 0 300 120"
+          className="pointer-events-none absolute inset-x-0 top-0 h-28 w-full"
+        >
+          {[
+            [30, 20, '#ffb21e'],
+            [70, 60, '#f25c54'],
+            [110, 18, PURPLE],
+            [190, 24, '#ffb21e'],
+            [235, 62, '#1e7a44'],
+            [270, 20, '#f25c54'],
+            [150, 70, '#c9bcff'],
+          ].map(([x, y, c]) => (
+            <rect
+              key={`${x}`}
+              x={Number(x)}
+              y={Number(y)}
+              width="8"
+              height="4"
+              rx="2"
+              fill={String(c)}
+              transform={`rotate(${Number(x) % 60} ${x} ${y})`}
+            />
+          ))}
+        </svg>
+        <span
+          className="mb-1 grid h-16 w-16 place-items-center rounded-full text-3xl text-white"
+          style={{ background: PURPLE }}
+        >
+          ✓
+        </span>
+        <p className="text-sm font-extrabold uppercase tracking-wide text-[#4b3fb0]">
+          {t.thanksHi}
+          {name ? `, ${name}` : ''}!
+        </p>
+        <p className="text-2xl font-extrabold">{t.thanksParcelTitle}</p>
+        <p className="text-[15px] text-muted">{t.thanksParcelBody}</p>
+        <p className="mt-2 rounded-full bg-surface px-3 py-1 text-sm font-extrabold text-ink-2 shadow-card">
+          {t.parcelToken} #{parcel.token_no} · {items} {items === 1 ? t.thanksItem : t.thanksItems}{' '}
+          · {t.thanksPaidVia} {formatRupees(parcel.paid_total)}
+        </p>
+      </div>
+
+      <ReceiptCard download={() => downloadParcelReceipt(parcel, shop)} />
+      <GoogleReviewCard url={googleReviewUrl} />
+      <RateCard
+        mine={parcel.rating ?? null}
+        save={async (stars, comment) => {
+          const r = await rateParcel(parcel.id, stars, comment);
+          onRated(r);
+          return r;
+        }}
+        onSaved={() => undefined}
+      />
+      {canOrder && (
+        <Button variant="secondary" onClick={onOrderAgain}>
+          {t.thanksOrderAgain}
         </Button>
       )}
     </div>
