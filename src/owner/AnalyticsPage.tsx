@@ -490,6 +490,40 @@ export function AnalyticsPage() {
             </Reveal>
           </div>
 
+          {/* ---------- day-end money: count the cash drawer against this ---------- */}
+          {d.by_method && (
+            <Reveal delay={240}>
+              <div
+                data-testid="by-method"
+                className="rounded-3xl border border-line/60 bg-surface p-3.5 shadow-card md:p-4"
+              >
+                <p className="mb-2.5 text-sm font-extrabold">{t.moneyByMethod}</p>
+                <div className="grid grid-cols-3 gap-2">
+                  {(
+                    [
+                      ['💵', t.cash, d.by_method.cash],
+                      ['📱', 'UPI', d.by_method.upi],
+                      ['💳', t.card, d.by_method.card],
+                    ] as const
+                  ).map(([icon, label, amount]) => (
+                    <div key={label} className="rounded-2xl bg-surface-2 p-3">
+                      <p className="text-xs font-bold uppercase tracking-wide text-muted">
+                        {icon} {label}
+                      </p>
+                      <p className="text-xl font-extrabold tabular-nums">{inr(amount)}</p>
+                    </div>
+                  ))}
+                </div>
+                {(d.parcel_sales ?? 0) > 0 && (
+                  <p className="mt-2.5 text-sm text-muted">
+                    🍽 {t.legendTable} {inr(d.table_sales ?? 0)} · 🛍 {t.legendParcel}{' '}
+                    {inr(d.parcel_sales ?? 0)} ({d.parcel_orders ?? 0})
+                  </p>
+                )}
+              </div>
+            </Reveal>
+          )}
+
           {d.items_missing_cost > 0 && (
             <p className="rounded-2xl bg-warning-soft p-3 text-sm font-bold text-warning">
               {d.items_missing_cost} {t.costHint}{' '}

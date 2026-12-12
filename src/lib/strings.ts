@@ -277,6 +277,7 @@ export const en = {
   total: 'Total',
   // parcel (owner) — kitchen board
   boardTitle: 'Orders board',
+  moneyByMethod: 'Money received (count your cash drawer against this)',
   legendTable: 'Table',
   legendParcel: 'Parcel',
   colNew: 'New',

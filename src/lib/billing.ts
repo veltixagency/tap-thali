@@ -71,9 +71,13 @@ export interface OwnerBill extends Bill {
 
 export interface HistoryRow {
   id: string;
+  /** for a parcel: the token number */
   bill_no: number;
-  table_number: number;
+  /** null for a parcel */
+  table_number: number | null;
   status: 'paid' | 'unpaid_closed';
+  /** 'parcel' rows are takeaway tokens (no table bill to open) */
+  kind?: 'table' | 'parcel';
   subtotal: number;
   discount_total: number;
   tax_total: number;
@@ -106,6 +110,12 @@ export interface Analytics {
   top_items: { name: string; qty: number; sales: number }[];
   hourly: { hour: number; orders: number }[];
   daily: { day: string; sales: number; bills: number }[];
+  /** sales split (tables + parcels = sales) */
+  table_sales?: number;
+  parcel_sales?: number;
+  parcel_orders?: number;
+  /** money received by method, for the day-end cash count */
+  by_method?: { cash: number; upi: number; card: number };
 }
 
 const db = () => getSupabase();
@@ -158,8 +168,8 @@ export function historyCsv(rows: HistoryRow[]): string {
       'Note',
     ],
     ...rows.map((r) => [
-      r.bill_no,
-      r.table_number,
+      r.kind === 'parcel' ? `P-${r.bill_no}` : r.bill_no,
+      r.kind === 'parcel' ? 'Parcel' : r.table_number,
       r.status === 'paid' ? 'Paid' : 'Closed unpaid',
       istTime(r.closed_at),
       r.item_count,

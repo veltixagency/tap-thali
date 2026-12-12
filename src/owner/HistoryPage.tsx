@@ -357,27 +357,33 @@ export function HistoryPage() {
                     <ul className="grid gap-2 lg:grid-cols-2">
                       {list.map((r) => {
                         const unpaidRow = r.status === 'unpaid_closed';
+                        const parcelRow = r.kind === 'parcel';
                         return (
                           <li key={r.id}>
                             <button
                               type="button"
-                              onClick={() => setOpen(r.id)}
+                              onClick={() => !parcelRow && setOpen(r.id)}
+                              aria-disabled={parcelRow || undefined}
                               className={`group flex min-h-16 w-full items-center gap-3 rounded-2xl border bg-surface px-3 py-2.5 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-card ${
                                 unpaidRow ? 'border-coral/40' : 'border-line/70'
                               }`}
                             >
                               <span
                                 className={`grid h-12 w-12 shrink-0 place-items-center rounded-2xl text-lg font-extrabold ${
-                                  unpaidRow
-                                    ? 'bg-coral-soft text-[#a3251d]'
-                                    : 'bg-primary-soft text-accent-text'
+                                  parcelRow
+                                    ? 'bg-[#6d4aff] text-[15px] text-white'
+                                    : unpaidRow
+                                      ? 'bg-coral-soft text-[#a3251d]'
+                                      : 'bg-primary-soft text-accent-text'
                                 }`}
                               >
-                                {r.table_number}
+                                {parcelRow ? `P-${r.bill_no}` : r.table_number}
                               </span>
                               <span className="min-w-0 flex-1">
                                 <span className="block text-[15px] font-extrabold">
-                                  #{r.bill_no} · {istTime(r.closed_at)}
+                                  {parcelRow ? `🛍 ${t.legendParcel}` : `#${r.bill_no}`} ·{' '}
+                                  {istTime(r.closed_at)}
+                                  {parcelRow && r.close_note ? ` · ${r.close_note}` : ''}
                                 </span>
                                 <span className="mt-1 flex flex-wrap items-center gap-1.5 text-sm text-muted">
                                   <span>
