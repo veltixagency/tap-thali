@@ -7,6 +7,7 @@ import { useAuth } from '../lib/auth';
 import { t } from '../lib/strings';
 import type { Restaurant, StaffRow } from '../lib/types';
 import { useAsync } from '../lib/useAsync';
+import { ShiftProvider } from './shift';
 import { SyncPanel } from './SyncPanel';
 import { useOwnerSync } from './useSync';
 import {
@@ -258,80 +259,83 @@ function OwnerShell() {
     <Ctx.Provider
       value={{ restaurant, setRestaurant: setData, staff, isOwner, dark, setDark, syncNow }}
     >
-      <OfflineBanner />
-      <div className="flex min-h-dvh">
-        <TabBar
-          items={NAV}
-          label={t.ownerNav}
-          top={<Brand />}
-          bottom={<SideCard />}
-          action={
-            isOwner
-              ? {
-                  label: t.addItem,
-                  icon: <IconPlus size={24} />,
-                  onClick: () => navigate('/owner/menu', { state: { addItem: Date.now() } }),
-                }
-              : undefined
-          }
-        />
-        <div className="flex min-w-0 flex-1 flex-col">
-          <header className="no-print sticky top-0 z-30 flex items-center justify-between gap-3 bg-bg/90 px-3 py-2.5 backdrop-blur md:px-8 md:py-5">
-            <div className="flex min-w-0 items-center gap-3">
-              <span className="md:hidden">
-                <Avatar restaurant={restaurant} size="sm" />
-              </span>
-              <div className="min-w-0">
-                <p className="truncate text-lg font-extrabold leading-tight md:text-2xl">
-                  {greeting()}, {firstName(staff.display_name) ?? (isOwner ? t.owner : t.staffRole)}
-                </p>
-                <p className="truncate text-xs text-muted md:text-sm">
-                  {restaurant.name} · {todayLabel()}
-                </p>
+      <ShiftProvider restaurantId={restaurant.id}>
+        <OfflineBanner />
+        <div className="flex min-h-dvh">
+          <TabBar
+            items={NAV}
+            label={t.ownerNav}
+            top={<Brand />}
+            bottom={<SideCard />}
+            action={
+              isOwner
+                ? {
+                    label: t.addItem,
+                    icon: <IconPlus size={24} />,
+                    onClick: () => navigate('/owner/menu', { state: { addItem: Date.now() } }),
+                  }
+                : undefined
+            }
+          />
+          <div className="flex min-w-0 flex-1 flex-col">
+            <header className="no-print sticky top-0 z-30 flex items-center justify-between gap-3 bg-bg/90 px-3 py-2.5 backdrop-blur md:px-8 md:py-5">
+              <div className="flex min-w-0 items-center gap-3">
+                <span className="md:hidden">
+                  <Avatar restaurant={restaurant} size="sm" />
+                </span>
+                <div className="min-w-0">
+                  <p className="truncate text-lg font-extrabold leading-tight md:text-2xl">
+                    {greeting()},{' '}
+                    {firstName(staff.display_name) ?? (isOwner ? t.owner : t.staffRole)}
+                  </p>
+                  <p className="truncate text-xs text-muted md:text-sm">
+                    {restaurant.name} · {todayLabel()}
+                  </p>
+                </div>
               </div>
-            </div>
-            <div className="flex shrink-0 items-center gap-2">
-              <span
-                className={`hidden items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold sm:inline-flex ${
-                  online ? 'bg-success-soft text-success' : 'bg-warning-soft text-warning'
-                }`}
-              >
+              <div className="flex shrink-0 items-center gap-2">
                 <span
-                  aria-hidden
-                  className={`h-2 w-2 rounded-full ${online ? 'bg-success' : 'bg-warning'}`}
-                />
-                {online ? t.statusOnline : t.statusOffline}
-              </span>
-              <button
-                type="button"
-                onClick={() => void signOut()}
-                className="inline-flex min-h-11 items-center gap-2 rounded-2xl bg-surface px-3 text-sm font-bold text-ink shadow-card hover:bg-surface-2 md:px-4"
-              >
-                <IconLogout size={18} />
-                <span className="hidden sm:inline">{t.signOut}</span>
-                <span className="sr-only sm:hidden">{t.signOut}</span>
-              </button>
-              <span className="hidden md:block">
-                <Avatar restaurant={restaurant} size="md" />
-              </span>
-            </div>
-          </header>
-          <main className="mx-auto w-full max-w-6xl flex-1 px-3 pb-24 pt-1 md:px-8 md:pb-10 md:pt-2">
-            {editsLocked && (
-              <p
-                role="status"
-                className="mb-4 rounded-2xl bg-warning-soft p-3 text-base font-bold text-warning"
-              >
-                {t.offlineEditsDisabled}
-              </p>
-            )}
-            <SyncPanel />
-            <fieldset disabled={editsLocked} className="m-0 min-w-0 border-0 p-0">
-              <Outlet />
-            </fieldset>
-          </main>
+                  className={`hidden items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold sm:inline-flex ${
+                    online ? 'bg-success-soft text-success' : 'bg-warning-soft text-warning'
+                  }`}
+                >
+                  <span
+                    aria-hidden
+                    className={`h-2 w-2 rounded-full ${online ? 'bg-success' : 'bg-warning'}`}
+                  />
+                  {online ? t.statusOnline : t.statusOffline}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void signOut()}
+                  className="inline-flex min-h-11 items-center gap-2 rounded-2xl bg-surface px-3 text-sm font-bold text-ink shadow-card hover:bg-surface-2 md:px-4"
+                >
+                  <IconLogout size={18} />
+                  <span className="hidden sm:inline">{t.signOut}</span>
+                  <span className="sr-only sm:hidden">{t.signOut}</span>
+                </button>
+                <span className="hidden md:block">
+                  <Avatar restaurant={restaurant} size="md" />
+                </span>
+              </div>
+            </header>
+            <main className="mx-auto w-full max-w-6xl flex-1 px-3 pb-24 pt-1 md:px-8 md:pb-10 md:pt-2">
+              {editsLocked && (
+                <p
+                  role="status"
+                  className="mb-4 rounded-2xl bg-warning-soft p-3 text-base font-bold text-warning"
+                >
+                  {t.offlineEditsDisabled}
+                </p>
+              )}
+              <SyncPanel />
+              <fieldset disabled={editsLocked} className="m-0 min-w-0 border-0 p-0">
+                <Outlet />
+              </fieldset>
+            </main>
+          </div>
         </div>
-      </div>
+      </ShiftProvider>
     </Ctx.Provider>
   );
 }

@@ -211,23 +211,86 @@ export function unlockSound(): boolean {
   }
 }
 
-/** Two short loud beeps; no sound file needed. */
-export function playNewOrderSound(): void {
+// ---------- order alert sound: chosen per device, saved on this phone/tablet ----------
+export type AlertSound = 'beep' | 'bell' | 'chime' | 'alarm' | 'soft';
+export type AlertVolume = 'low' | 'normal' | 'loud';
+export const ALERT_SOUNDS: AlertSound[] = ['beep', 'bell', 'chime', 'alarm', 'soft'];
+const SOUND_KEY = 'to.alertSound';
+const VOLUME_KEY = 'to.alertVolume';
+const VOLUME_LEVEL: Record<AlertVolume, number> = { low: 0.3, normal: 0.65, loud: 1 };
+
+export function getAlertSound(): AlertSound {
+  const v = readJson<string>(SOUND_KEY);
+  return ALERT_SOUNDS.includes(v as AlertSound) ? (v as AlertSound) : 'beep';
+}
+export function getAlertVolume(): AlertVolume {
+  const v = readJson<string>(VOLUME_KEY);
+  return v === 'low' || v === 'loud' ? v : 'normal';
+}
+export function setAlertSound(sound: AlertSound, volume: AlertVolume) {
+  writeJson(SOUND_KEY, sound);
+  writeJson(VOLUME_KEY, volume);
+}
+
+type Note = { f: number; at: number; dur: number; wave: OscillatorType; peak: number };
+const PATTERNS: Record<AlertSound, Note[]> = {
+  // two short beeps (the original sound)
+  beep: [
+    { f: 880, at: 0, dur: 0.22, wave: 'sine', peak: 0.6 },
+    { f: 1175, at: 0.25, dur: 0.22, wave: 'sine', peak: 0.6 },
+  ],
+  // shop-counter bell: bright hit with a long ring, twice
+  bell: [
+    { f: 1568, at: 0, dur: 0.9, wave: 'triangle', peak: 0.6 },
+    { f: 3136, at: 0, dur: 0.5, wave: 'sine', peak: 0.2 },
+    { f: 1568, at: 0.55, dur: 0.9, wave: 'triangle', peak: 0.55 },
+    { f: 3136, at: 0.55, dur: 0.5, wave: 'sine', peak: 0.18 },
+  ],
+  // three rising notes
+  chime: [
+    { f: 1047, at: 0, dur: 0.35, wave: 'triangle', peak: 0.55 },
+    { f: 1319, at: 0.18, dur: 0.35, wave: 'triangle', peak: 0.55 },
+    { f: 1568, at: 0.36, dur: 0.6, wave: 'triangle', peak: 0.6 },
+  ],
+  // loud alarm for a noisy kitchen: fast high-low, 1.2 seconds
+  alarm: [0, 1, 2, 3, 4, 5].map((i) => ({
+    f: i % 2 ? 740 : 988,
+    at: i * 0.2,
+    dur: 0.18,
+    wave: 'square' as OscillatorType,
+    peak: 0.35,
+  })),
+  // one gentle tone for a quiet café
+  soft: [{ f: 660, at: 0, dur: 0.55, wave: 'sine', peak: 0.45 }],
+};
+
+function playPattern(notes: Note[], volume: number) {
   if (!audio || audio.state !== 'running') return;
   const now = audio.currentTime;
-  for (const [i, freq] of [880, 1175].entries()) {
+  for (const n of notes) {
     const osc = audio.createOscillator();
     const gain = audio.createGain();
-    osc.type = 'sine';
-    osc.frequency.value = freq;
-    gain.gain.setValueAtTime(0.0001, now + i * 0.25);
-    gain.gain.exponentialRampToValueAtTime(0.6, now + i * 0.25 + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.25 + 0.22);
+    osc.type = n.wave;
+    osc.frequency.value = n.f;
+    const peak = Math.max(0.0002, n.peak * volume);
+    gain.gain.setValueAtTime(0.0001, now + n.at);
+    gain.gain.exponentialRampToValueAtTime(peak, now + n.at + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + n.at + n.dur);
     osc.connect(gain).connect(audio.destination);
-    osc.start(now + i * 0.25);
-    osc.stop(now + i * 0.25 + 0.24);
+    osc.start(now + n.at);
+    osc.stop(now + n.at + n.dur + 0.02);
   }
+}
+
+/** New order / cancel request: the sound chosen in Settings (no sound file needed). */
+export function playNewOrderSound(sound: AlertSound = getAlertSound()): void {
+  playPattern(PATTERNS[sound], VOLUME_LEVEL[getAlertVolume()]);
   if ('vibrate' in navigator) navigator.vibrate?.([200, 100, 200]);
+}
+
+/** Is the sound allowed right now? (false until a tap after the page opened) */
+export function soundReady(): boolean {
+  return Boolean(audio && audio.state === 'running');
 }
 
 /** Soft "ding-dong" for a table calling staff (different from the new-order beeps). */
@@ -240,7 +303,10 @@ export function playCallSound(): void {
     osc.type = 'triangle';
     osc.frequency.value = freq;
     gain.gain.setValueAtTime(0.0001, now + i * 0.32);
-    gain.gain.exponentialRampToValueAtTime(0.5, now + i * 0.32 + 0.02);
+    gain.gain.exponentialRampToValueAtTime(
+      Math.max(0.0002, 0.5 * VOLUME_LEVEL[getAlertVolume()]),
+      now + i * 0.32 + 0.02,
+    );
     gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.32 + 0.5);
     osc.connect(gain).connect(audio.destination);
     osc.start(now + i * 0.32);

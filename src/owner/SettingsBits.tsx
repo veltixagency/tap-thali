@@ -1,10 +1,20 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { useAuth } from '../lib/auth';
+import {
+  ALERT_SOUNDS,
+  getAlertSound,
+  getAlertVolume,
+  playNewOrderSound,
+  setAlertSound,
+  unlockSound,
+  type AlertSound,
+  type AlertVolume,
+} from '../lib/live';
 import { friendlyError } from '../lib/errors';
 import { t } from '../lib/strings';
 import { getSupabase } from '../lib/supabase';
 import { fieldErrors, passwordSchema } from '../lib/validation';
-import { Button, IconLock, IconLogout, PasswordInput, useToast } from '../ui';
+import { Button, IconBell, IconLock, IconLogout, PasswordInput, useToast } from '../ui';
 
 /** One settings block: coloured icon tile + title + short help, then its content. */
 export function SettingsCard({
@@ -185,6 +195,111 @@ export function SecurityCard() {
         >
           <IconLogout size={18} /> {t.signOutThisDevice}
         </button>
+      </div>
+    </SettingsCard>
+  );
+}
+
+/** Settings → choose the order alert sound and volume (saved on this device). */
+export function AlertSoundCard() {
+  const toast = useToast();
+  const [sound, setSound] = useState<AlertSound>(getAlertSound);
+  const [volume, setVolume] = useState<AlertVolume>(getAlertVolume);
+  const names: Record<AlertSound, string> = {
+    beep: t.soundBeep,
+    bell: t.soundBell,
+    chime: t.soundChime,
+    alarm: t.soundAlarm,
+    soft: t.soundSoft,
+  };
+  const volumes: { id: AlertVolume; label: string }[] = [
+    { id: 'low', label: t.volumeLow },
+    { id: 'normal', label: t.volumeNormal },
+    { id: 'loud', label: t.volumeLoud },
+  ];
+
+  function choose(next: AlertSound, nextVolume: AlertVolume, play: boolean) {
+    setSound(next);
+    setVolume(nextVolume);
+    setAlertSound(next, nextVolume);
+    if (play) {
+      unlockSound(); // this tap allows sound
+      // give the browser a moment to start audio on the very first tap
+      window.setTimeout(() => playNewOrderSound(next), 60);
+    }
+  }
+
+  return (
+    <SettingsCard
+      id="alert"
+      icon={<IconBell size={22} />}
+      tone="amber"
+      title={t.alertSection}
+      help={t.alertHelp}
+    >
+      <ul className="flex flex-col gap-2" role="radiogroup" aria-label={t.alertSection}>
+        {ALERT_SOUNDS.map((id) => {
+          const on = id === sound;
+          return (
+            <li key={id}>
+              <div
+                className={`flex min-h-14 items-center gap-3 rounded-2xl border-2 px-3 ${
+                  on ? 'border-[#ffb21e] bg-[#fff8e6]' : 'border-transparent bg-surface-2'
+                }`}
+              >
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  onClick={() => {
+                    choose(id, volume, true);
+                    toast.show(t.alertSaved);
+                  }}
+                  className="flex min-h-12 flex-1 items-center gap-3 text-left font-bold"
+                >
+                  <span
+                    aria-hidden
+                    className={`grid h-5 w-5 place-items-center rounded-full border-2 ${
+                      on ? 'border-[#e8a200]' : 'border-line'
+                    }`}
+                  >
+                    {on && <span className="h-2.5 w-2.5 rounded-full bg-[#e8a200]" />}
+                  </span>
+                  {names[id]}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    unlockSound();
+                    window.setTimeout(() => playNewOrderSound(id), 60);
+                  }}
+                  aria-label={`${t.alertTest}: ${names[id]}`}
+                  className="min-h-10 rounded-xl bg-surface px-3 text-sm font-bold shadow-sm"
+                >
+                  ▶ {t.alertTest}
+                </button>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        <span className="text-sm font-bold">{t.alertVolume}</span>
+        <div className="inline-flex rounded-2xl bg-surface-2 p-1">
+          {volumes.map((v) => (
+            <button
+              key={v.id}
+              type="button"
+              aria-pressed={v.id === volume}
+              onClick={() => choose(sound, v.id, true)}
+              className={`min-h-10 rounded-xl px-4 text-sm font-bold ${
+                v.id === volume ? 'bg-surface shadow-sm' : 'text-muted'
+              }`}
+            >
+              {v.label}
+            </button>
+          ))}
+        </div>
       </div>
     </SettingsCard>
   );

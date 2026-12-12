@@ -5,15 +5,12 @@ import { formatRupees } from '../lib/format';
 import {
   cachedBoard,
   fetchBoard,
-  keepScreenOn,
   listenToRestaurant,
   playCallSound,
   playNewOrderSound,
-  releaseScreen,
   REPEAT_BEEP_MS,
   sortInbox,
   tableState,
-  unlockSound,
   type LiveBoard,
   type CancelRequest,
   type LiveCall,
@@ -21,7 +18,6 @@ import {
   type TableState,
 } from '../lib/live';
 import { newId, useOnline } from '../lib/net';
-import { enablePush } from '../lib/push';
 import { ownerOutbox, type OutboxAction } from '../lib/outbox';
 import { BillSheet } from './BillSheet';
 import { t } from '../lib/strings';
@@ -37,6 +33,7 @@ import {
   SkeletonList,
 } from '../ui';
 import { OrderInbox } from './OrderInbox';
+import { useShift } from './shift';
 import { ShopSwitchSheet } from './ShopSwitch';
 import { OrderPopup } from './OrderPopup';
 import { useOwner } from './OwnerLayout';
@@ -500,7 +497,7 @@ export function LivePage() {
 
   const [board, setBoard] = useState<LiveBoard | null>(() => cachedBoard(restaurant.id));
   const [loadError, setLoadError] = useState(false);
-  const [shiftOn, setShiftOn] = useState(false);
+  const { shiftOn, startShift, endShift } = useShift();
   // The order opened in the full popup (details / remove items / reject reason / block)
   const [detail, setDetail] = useState<{
     id: string;
@@ -636,17 +633,6 @@ export function LivePage() {
       document.title = `(${orders + open}) ${orders ? t.newOrder : t.callsTitle} · ${t.appName}`;
   }, [board, shiftOn]);
 
-  useEffect(() => () => releaseScreen(), []);
-
-  const startShift = async () => {
-    unlockSound();
-    playNewOrderSound();
-    await keepScreenOn();
-    setShiftOn(true);
-    // Background notifications are a bonus: never block the shift if they fail.
-    void enablePush().catch(() => undefined);
-  };
-
   const enqueue = async (
     kind: OutboxAction['kind'],
     args: Record<string, unknown>,
@@ -771,6 +757,13 @@ export function LivePage() {
               <span className="inline-flex min-h-12 items-center gap-2 rounded-2xl bg-white/90 px-4 text-sm font-extrabold text-[#1e7a44]">
                 <span aria-hidden className="h-2.5 w-2.5 animate-pulse rounded-full bg-[#1e7a44]" />
                 {t.shiftOn}
+                <button
+                  type="button"
+                  onClick={endShift}
+                  className="ml-1 rounded-lg px-1.5 py-1 text-xs font-bold text-muted underline underline-offset-2 hover:text-ink"
+                >
+                  {t.endShift}
+                </button>
               </span>
             ) : (
               <button

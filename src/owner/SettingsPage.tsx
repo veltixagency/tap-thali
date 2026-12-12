@@ -20,7 +20,7 @@ import {
 } from '../ui';
 import { useOwner } from './OwnerLayout';
 import { BlockedSection } from './BlockedSection';
-import { SecurityCard, SettingsCard } from './SettingsBits';
+import { AlertSoundCard, SecurityCard, SettingsCard } from './SettingsBits';
 import { StaffSection } from './StaffSection';
 
 export function SettingsPage() {
@@ -138,6 +138,7 @@ export function SettingsPage() {
           { id: 'blocked', label: t.blockedSection },
         ]
       : []),
+    { id: 'alert', label: t.alertSection },
     { id: 'security', label: t.securitySection },
     { id: 'appearance', label: t.appearanceSection },
   ];
@@ -390,6 +391,8 @@ export function SettingsPage() {
 
           {isOwner && <StaffSection />}
           {isOwner && <BlockedSection />}
+
+          <AlertSoundCard />
 
           <SecurityCard />
 
