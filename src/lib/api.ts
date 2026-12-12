@@ -347,3 +347,66 @@ export async function sendPasswordReset(email: string) {
   });
   if (error) throw error;
 }
+
+// ---------------- blocked phones ----------------
+export interface BlockedPhone {
+  device_user_id: string;
+  reason: string | null;
+  created_at: string;
+  /** Last table this phone ordered from (helps the owner recognise it). */
+  table_number: number | null;
+}
+
+export async function fetchBlockedPhones(restaurantId: string): Promise<BlockedPhone[]> {
+  const rows = must(
+    await db()
+      .from('blocked_devices')
+      .select('device_user_id, reason, created_at')
+      .eq('restaurant_id', restaurantId)
+      .order('created_at', { ascending: false }),
+  ) as Omit<BlockedPhone, 'table_number'>[];
+  if (rows.length === 0) return [];
+  // Which table each phone last ordered from (three plain lookups, no joins).
+  const orders = must(
+    await db()
+      .from('orders')
+      .select('device_user_id, session_id')
+      .eq('restaurant_id', restaurantId)
+      .in(
+        'device_user_id',
+        rows.map((r) => r.device_user_id),
+      )
+      .order('placed_at', { ascending: false })
+      .limit(200),
+  ) as { device_user_id: string; session_id: string }[];
+  const lastSession = new Map<string, string>();
+  for (const o of orders)
+    if (!lastSession.has(o.device_user_id)) lastSession.set(o.device_user_id, o.session_id);
+  const sessionIds = [...new Set(lastSession.values())];
+  const sessions = sessionIds.length
+    ? (must(await db().from('table_sessions').select('id, table_id').in('id', sessionIds)) as {
+        id: string;
+        table_id: string;
+      }[])
+    : [];
+  const tableIds = [...new Set(sessions.map((x) => x.table_id))];
+  const tables = tableIds.length
+    ? (must(await db().from('tables').select('id, number').in('id', tableIds)) as {
+        id: string;
+        number: number;
+      }[])
+    : [];
+  return rows.map((r) => {
+    const sess = sessions.find((x) => x.id === lastSession.get(r.device_user_id));
+    return { ...r, table_number: tables.find((tb) => tb.id === sess?.table_id)?.number ?? null };
+  });
+}
+
+export async function unblockPhone(restaurantId: string, deviceUserId: string) {
+  return must(
+    await db().rpc('owner_unblock_device', {
+      p_restaurant_id: restaurantId,
+      p_device_user_id: deviceUserId,
+    }),
+  );
+}

@@ -1,17 +1,32 @@
 import { useRef, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
 import * as api from '../lib/api';
 import { friendlyError } from '../lib/errors';
 import { ACCEPTED_TYPES, compressImage } from '../lib/image';
 import { t } from '../lib/strings';
 import { fieldErrors, settingsSchema } from '../lib/validation';
-import { Button, Card, Input, PageHeader, Toggle, useToast } from '../ui';
+import { useAuth } from '../lib/auth';
+import {
+  Button,
+  IconMoon,
+  IconPin,
+  IconStore,
+  IconSun,
+  IconWallet,
+  IconWifi,
+  Input,
+  PageHeader,
+  Toggle,
+  useToast,
+} from '../ui';
 import { useOwner } from './OwnerLayout';
+import { BlockedSection } from './BlockedSection';
+import { SecurityCard, SettingsCard } from './SettingsBits';
 import { StaffSection } from './StaffSection';
 
 export function SettingsPage() {
   const { restaurant, setRestaurant, isOwner, dark, setDark } = useOwner();
   const toast = useToast();
+  const { session } = useAuth();
   const [form, setForm] = useState({
     name: restaurant.name,
     brand_color: restaurant.brand_color,
@@ -54,6 +69,7 @@ export function SettingsPage() {
         geo_lng: geo.lng,
       });
       setRestaurant(updated);
+      initial.current = { form, geo, logo };
       toast.show(t.saved);
     } catch (err) {
       toast.show(friendlyError(err), 'error');
@@ -100,189 +116,321 @@ export function SettingsPage() {
     );
   }
 
+  const initial = useRef({ form, geo, logo });
+  const dirty = JSON.stringify({ form, geo, logo }) !== JSON.stringify(initial.current) && isOwner;
+
+  function discard() {
+    setForm(initial.current.form);
+    setGeo(initial.current.geo);
+    setLogo(initial.current.logo);
+    setErrors({});
+  }
+
+  const plan = planInfo(restaurant.is_active, restaurant.plan_expires_at);
+  const nav = [
+    ...(isOwner
+      ? [
+          { id: 'restaurant', label: t.restaurantSection },
+          { id: 'payment', label: t.paymentSection },
+          { id: 'ordering', label: t.orderingSection },
+          { id: 'wifi', label: t.wifiSection },
+          { id: 'staff', label: t.staffSection },
+          { id: 'blocked', label: t.blockedSection },
+        ]
+      : []),
+    { id: 'security', label: t.securitySection },
+    { id: 'appearance', label: t.appearanceSection },
+  ];
+
   return (
     <>
       <PageHeader title={t.settingsTitle} />
-      <div className="flex max-w-2xl flex-col gap-4">
-        {isOwner && (
-          <form onSubmit={save} className="flex flex-col gap-4" noValidate>
-            <Card>
-              <h2 className="mb-3 text-lg font-bold">{t.restaurantSection}</h2>
-              <div className="flex flex-col gap-4">
-                <Input
-                  label={t.restaurantName}
-                  value={form.name}
-                  onChange={(e) => set('name', e.target.value)}
-                  error={errors.name}
-                  maxLength={80}
-                />
-                <div className="flex items-center gap-4">
-                  {logo ? (
-                    <img src={logo} alt="" className="h-16 w-16 rounded-2xl object-cover" />
-                  ) : (
-                    <span
-                      aria-hidden
-                      className="grid h-16 w-16 place-items-center rounded-2xl bg-surface-2 text-muted"
-                    >
-                      {t.logo}
-                    </span>
-                  )}
-                  <Button
-                    variant="secondary"
-                    loading={uploading}
-                    onClick={() => logoInput.current?.click()}
-                  >
-                    {logo ? t.changePhoto : t.choosePhoto}
-                  </Button>
-                  <input
-                    ref={logoInput}
-                    type="file"
-                    accept={ACCEPTED_TYPES.join(',')}
-                    className="sr-only"
-                    tabIndex={-1}
-                    aria-label={`${t.logo}: ${t.choosePhoto}`}
-                    onChange={(e) => void onLogo(e.target.files?.[0])}
-                  />
-                </div>
-                {errors.logo && (
-                  <p role="alert" className="text-sm font-medium text-danger">
-                    {errors.logo}
-                  </p>
-                )}
-                <div className="flex items-start gap-3">
-                  <input
-                    type="color"
-                    aria-label={t.brandColor}
-                    value={form.brand_color}
-                    onChange={(e) => set('brand_color', e.target.value.toUpperCase())}
-                    className="mt-[1.875rem] h-11 w-14 shrink-0 cursor-pointer rounded-xl border border-line bg-surface"
-                  />
-                  <div className="flex-1">
-                    <Input
-                      label={t.brandColor}
-                      help={t.brandColorHelp}
-                      value={form.brand_color}
-                      onChange={(e) => set('brand_color', e.target.value)}
-                      error={errors.brand_color}
-                      maxLength={7}
-                    />
-                  </div>
-                </div>
-              </div>
-            </Card>
 
-            <Card>
-              <h2 className="mb-3 text-lg font-bold">{t.paymentSection}</h2>
-              <div className="flex flex-col gap-4">
-                <Input
-                  label={t.upiId}
-                  help={t.upiIdHelp}
-                  value={form.upi_id}
-                  onChange={(e) => set('upi_id', e.target.value)}
-                  error={errors.upi_id}
-                  autoCapitalize="none"
-                />
-                <Input
-                  label={t.upiPayee}
-                  value={form.upi_payee_name}
-                  onChange={(e) => set('upi_payee_name', e.target.value)}
-                  error={errors.upi_payee_name}
-                  maxLength={60}
-                />
-                <div className="w-40">
-                  <Input
-                    label={t.taxPercent}
-                    inputMode="decimal"
-                    value={form.tax_percent}
-                    onChange={(e) => set('tax_percent', e.target.value)}
-                    error={errors.tax_percent}
-                  />
-                </div>
-                <p className="-mt-2 text-sm text-muted">{t.taxHelp}</p>
-              </div>
-            </Card>
-
-            <Card>
-              <h2 className="mb-3 text-lg font-bold">{t.orderingSection}</h2>
-              <Toggle
-                label={t.strictMode}
-                description={t.strictModeHelp}
-                checked={form.strict_mode}
-                onChange={(v) => set('strict_mode', v)}
-              />
-              <div className="mt-4 border-t border-line pt-4">
-                <h3 className="font-semibold">{t.locationSection}</h3>
-                <p className="mb-3 text-sm text-muted">{t.locationHelp}</p>
-                <div className="flex flex-wrap items-end gap-3">
-                  <Button variant="secondary" loading={locating} onClick={useLocation}>
-                    📍 {t.useMyLocation}
-                  </Button>
-                  <span className="text-sm text-muted">
-                    {geo.lat !== null && geo.lng !== null
-                      ? `${geo.lat}, ${geo.lng}`
-                      : t.locationNotSet}
-                  </span>
-                  <div className="w-36">
-                    <Input
-                      label={t.radius}
-                      inputMode="numeric"
-                      value={form.geo_radius_m}
-                      onChange={(e) => set('geo_radius_m', e.target.value)}
-                      error={errors.geo_radius_m}
-                    />
-                  </div>
-                </div>
-              </div>
-            </Card>
-
-            <Card>
-              <h2 className="text-lg font-bold">{t.wifiSection}</h2>
-              <p className="mb-3 text-sm text-muted">{t.wifiHelp}</p>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Input
-                  label={t.wifiNameLabel}
-                  value={form.guest_wifi_name}
-                  maxLength={40}
-                  autoComplete="off"
-                  onChange={(e) => set('guest_wifi_name', e.target.value)}
-                  error={errors.guest_wifi_name}
-                />
-                <Input
-                  label={t.wifiPasswordLabel}
-                  value={form.guest_wifi_password}
-                  maxLength={63}
-                  autoComplete="off"
-                  onChange={(e) => set('guest_wifi_password', e.target.value)}
-                  error={errors.guest_wifi_password}
-                />
-              </div>
-            </Card>
-
-            <div className="sticky bottom-[4.25rem] z-10 -mx-4 border-t border-line bg-bg/95 px-4 py-3 backdrop-blur md:bottom-0 md:mx-0 md:rounded-2xl md:border md:px-3">
-              <Button type="submit" block loading={busy}>
-                {t.save}
-              </Button>
-            </div>
-          </form>
-        )}
-
-        {isOwner && <StaffSection />}
-
-        <Card>
-          <h2 className="mb-3 text-lg font-bold">{t.appearanceSection}</h2>
-          <Toggle label={t.darkMode} checked={dark} onChange={setDark} />
-        </Card>
-
-        <Card>
-          <h2 className="mb-3 text-lg font-bold">{t.accountSection}</h2>
-          <Link
-            to="/password"
-            className="inline-flex min-h-12 items-center rounded-xl bg-surface-2 px-5 font-bold"
+      {/* ---------- top card: who / which restaurant / plan ---------- */}
+      <div className="owner-hero relative mb-5 flex flex-wrap items-center gap-4 overflow-hidden rounded-[1.75rem] p-5 md:p-6">
+        <span aria-hidden className="absolute right-5 top-4 grid grid-cols-5 gap-1.5 opacity-50">
+          {Array.from({ length: 15 }, (_, i) => (
+            <span key={i} className="h-1 w-1 rounded-full bg-white" />
+          ))}
+        </span>
+        {logo ? (
+          <img
+            src={logo}
+            alt=""
+            className="h-16 w-16 rounded-2xl object-cover shadow-card ring-4 ring-white/70"
+          />
+        ) : (
+          <span
+            aria-hidden
+            className="grid h-16 w-16 place-items-center rounded-2xl bg-white text-2xl font-extrabold text-[#1b1b23] shadow-card"
           >
-            {t.changePassword}
-          </Link>
-        </Card>
+            {restaurant.name.slice(0, 1).toUpperCase()}
+          </span>
+        )}
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-xl font-extrabold text-[#1b1b23] md:text-2xl">
+            {restaurant.name}
+          </p>
+          <p className="text-sm font-semibold text-[#1b1b23]/70">
+            {isOwner ? t.owner : t.staffRole} · {session?.user.email}
+          </p>
+        </div>
+        <span
+          className={`rounded-full px-3.5 py-1.5 text-sm font-extrabold ${
+            plan.ok ? 'bg-white text-[#1e7a44]' : 'bg-[#a3251d] text-white'
+          }`}
+        >
+          {plan.label}
+        </span>
       </div>
+
+      <div className="grid gap-5 lg:grid-cols-[12.5rem_minmax(0,1fr)]">
+        {/* ---------- section menu: pills on phone, list on desktop ---------- */}
+        <nav
+          aria-label={t.settingsTitle}
+          className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 lg:sticky lg:top-6 lg:mx-0 lg:flex-col lg:self-start lg:overflow-visible lg:px-0"
+        >
+          {nav.map((n) => (
+            <a
+              key={n.id}
+              href={`#${n.id}`}
+              onClick={(e) => {
+                e.preventDefault();
+                document
+                  .getElementById(n.id)
+                  ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }}
+              className="no-focus-ring shrink-0 whitespace-nowrap rounded-full bg-surface px-4 py-2.5 text-sm font-bold text-ink-2 shadow-sm ring-1 ring-line/70 hover:text-ink lg:rounded-2xl lg:bg-transparent lg:shadow-none lg:ring-0 lg:hover:bg-surface"
+            >
+              {n.label}
+            </a>
+          ))}
+        </nav>
+
+        <div className="flex min-w-0 max-w-3xl flex-col gap-5">
+          {isOwner && (
+            <form id="settings-form" onSubmit={save} className="flex flex-col gap-5" noValidate>
+              <SettingsCard
+                id="restaurant"
+                icon={<IconStore size={22} />}
+                title={t.restaurantSection}
+                help={t.restaurantHelp}
+              >
+                <div className="flex flex-col gap-4">
+                  <Input
+                    label={t.restaurantName}
+                    value={form.name}
+                    onChange={(e) => set('name', e.target.value)}
+                    error={errors.name}
+                    maxLength={80}
+                  />
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="flex items-center gap-3 rounded-2xl bg-surface-2 p-3">
+                      {logo ? (
+                        <img src={logo} alt="" className="h-14 w-14 rounded-xl object-cover" />
+                      ) : (
+                        <span
+                          aria-hidden
+                          className="grid h-14 w-14 place-items-center rounded-xl bg-surface text-xs font-bold text-muted"
+                        >
+                          {t.logo}
+                        </span>
+                      )}
+                      <Button
+                        variant="secondary"
+                        loading={uploading}
+                        onClick={() => logoInput.current?.click()}
+                      >
+                        {logo ? t.changePhoto : t.choosePhoto}
+                      </Button>
+                      <input
+                        ref={logoInput}
+                        type="file"
+                        accept={ACCEPTED_TYPES.join(',')}
+                        className="sr-only"
+                        tabIndex={-1}
+                        aria-label={`${t.logo}: ${t.choosePhoto}`}
+                        onChange={(e) => void onLogo(e.target.files?.[0])}
+                      />
+                    </div>
+                    <div className="flex items-center gap-3 rounded-2xl bg-surface-2 p-3">
+                      <input
+                        type="color"
+                        aria-label={t.brandColor}
+                        value={
+                          /^#[0-9a-fA-F]{6}$/.test(form.brand_color) ? form.brand_color : '#E8590C'
+                        }
+                        onChange={(e) => set('brand_color', e.target.value.toUpperCase())}
+                        className="h-14 w-14 shrink-0 cursor-pointer rounded-xl border-0 bg-transparent p-0"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <Input
+                          label={t.brandColor}
+                          value={form.brand_color}
+                          onChange={(e) => set('brand_color', e.target.value)}
+                          error={errors.brand_color}
+                          maxLength={7}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                  {errors.logo && (
+                    <p role="alert" className="text-sm font-medium text-danger">
+                      {errors.logo}
+                    </p>
+                  )}
+                  <p className="-mt-1 text-sm text-muted">{t.brandColorHelp}</p>
+                </div>
+              </SettingsCard>
+
+              <SettingsCard
+                id="payment"
+                icon={<IconWallet size={22} />}
+                tone="green"
+                title={t.paymentSection}
+                help={t.paymentHelp}
+              >
+                <div className="flex flex-col gap-4">
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <Input
+                      label={t.upiId}
+                      help={t.upiIdHelp}
+                      value={form.upi_id}
+                      onChange={(e) => set('upi_id', e.target.value)}
+                      error={errors.upi_id}
+                      autoCapitalize="none"
+                    />
+                    <Input
+                      label={t.upiPayee}
+                      value={form.upi_payee_name}
+                      onChange={(e) => set('upi_payee_name', e.target.value)}
+                      error={errors.upi_payee_name}
+                      maxLength={60}
+                    />
+                  </div>
+                  <div className="w-40">
+                    <Input
+                      label={t.taxPercent}
+                      inputMode="decimal"
+                      value={form.tax_percent}
+                      onChange={(e) => set('tax_percent', e.target.value)}
+                      error={errors.tax_percent}
+                    />
+                  </div>
+                  <p className="-mt-2 text-sm text-muted">{t.taxHelp}</p>
+                </div>
+              </SettingsCard>
+
+              <SettingsCard
+                id="ordering"
+                icon={<IconPin size={22} />}
+                tone="blue"
+                title={t.orderingSection}
+                help={t.orderingHelp}
+              >
+                <Toggle
+                  label={t.strictMode}
+                  description={t.strictModeHelp}
+                  checked={form.strict_mode}
+                  onChange={(v) => set('strict_mode', v)}
+                />
+                <div className="mt-4 rounded-2xl bg-surface-2 p-4">
+                  <h3 className="font-bold">{t.locationSection}</h3>
+                  <p className="mb-3 text-sm text-muted">{t.locationHelp}</p>
+                  <div className="flex flex-wrap items-end gap-3">
+                    <Button variant="secondary" loading={locating} onClick={useLocation}>
+                      📍 {t.useMyLocation}
+                    </Button>
+                    <span className="min-h-11 content-center text-sm font-semibold text-muted">
+                      {geo.lat !== null && geo.lng !== null
+                        ? `${geo.lat}, ${geo.lng}`
+                        : t.locationNotSet}
+                    </span>
+                    <div className="w-36">
+                      <Input
+                        label={t.radius}
+                        inputMode="numeric"
+                        value={form.geo_radius_m}
+                        onChange={(e) => set('geo_radius_m', e.target.value)}
+                        error={errors.geo_radius_m}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </SettingsCard>
+
+              <SettingsCard
+                id="wifi"
+                icon={<IconWifi size={22} />}
+                tone="violet"
+                title={t.wifiSection}
+                help={t.wifiHelp}
+              >
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Input
+                    label={t.wifiNameLabel}
+                    value={form.guest_wifi_name}
+                    maxLength={40}
+                    autoComplete="off"
+                    onChange={(e) => set('guest_wifi_name', e.target.value)}
+                    error={errors.guest_wifi_name}
+                  />
+                  <Input
+                    label={t.wifiPasswordLabel}
+                    value={form.guest_wifi_password}
+                    maxLength={63}
+                    autoComplete="off"
+                    onChange={(e) => set('guest_wifi_password', e.target.value)}
+                    error={errors.guest_wifi_password}
+                  />
+                </div>
+              </SettingsCard>
+            </form>
+          )}
+
+          {isOwner && <StaffSection />}
+          {isOwner && <BlockedSection />}
+
+          <SecurityCard />
+
+          <SettingsCard
+            id="appearance"
+            icon={dark ? <IconMoon size={22} /> : <IconSun size={22} />}
+            tone="grey"
+            title={t.appearanceSection}
+          >
+            <Toggle label={t.darkMode} checked={dark} onChange={setDark} />
+          </SettingsCard>
+        </div>
+      </div>
+
+      {/* ---------- save bar: only when something changed ---------- */}
+      {dirty && (
+        <div className="fixed inset-x-3 bottom-[4.75rem] z-30 mx-auto flex max-w-xl items-center gap-3 rounded-2xl bg-[#1b1b23] p-2.5 pl-4 text-white shadow-lg md:bottom-5">
+          <p className="flex-1 text-sm font-bold">{t.unsavedChanges}</p>
+          <button
+            type="button"
+            onClick={discard}
+            className="min-h-11 rounded-xl px-3 text-sm font-bold text-white/80 hover:text-white"
+          >
+            {t.discard}
+          </button>
+          <Button type="submit" form="settings-form" loading={busy}>
+            {t.save}
+          </Button>
+        </div>
+      )}
     </>
   );
+}
+
+function planInfo(active: boolean, expiresAt: string | null): { ok: boolean; label: string } {
+  if (!active) return { ok: false, label: t.planPaused };
+  if (!expiresAt) return { ok: true, label: t.planActive };
+  const end = new Date(expiresAt);
+  if (end.getTime() < Date.now()) return { ok: false, label: t.planEndedShort };
+  return {
+    ok: true,
+    label: `${t.planActiveTill} ${end.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })}`,
+  };
 }

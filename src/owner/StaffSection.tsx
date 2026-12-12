@@ -5,8 +5,9 @@ import { t } from '../lib/strings';
 import type { StaffRow } from '../lib/types';
 import { useAsync } from '../lib/useAsync';
 import { fieldErrors, staffSchema } from '../lib/validation';
-import { Badge, Button, Card, ConfirmDialog, Input, Modal, Toggle, useToast } from '../ui';
+import { Badge, Button, ConfirmDialog, IconUsers, Input, Modal, Toggle, useToast } from '../ui';
 import { useOwner } from './OwnerLayout';
+import { SettingsCard } from './SettingsBits';
 
 export function StaffSection() {
   const { restaurant } = useOwner();
@@ -36,17 +37,18 @@ export function StaffSection() {
   }
 
   return (
-    <Card>
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <div>
-          <h2 className="text-lg font-bold">{t.staffSection}</h2>
-          <p className="text-sm text-muted">{t.staffHelp}</p>
-        </div>
+    <SettingsCard
+      id="staff"
+      icon={<IconUsers size={22} />}
+      tone="blue"
+      title={t.staffSection}
+      help={t.staffHelp}
+      action={
         <Button variant="secondary" onClick={() => setAdding(true)}>
           + {t.addStaff}
         </Button>
-      </div>
-
+      }
+    >
       <ul className="divide-y divide-line">
         {(data ?? []).map((row) => (
           <li key={row.user_id} className="flex flex-col gap-2 py-3">
@@ -133,7 +135,7 @@ export function StaffSection() {
           }
         }}
       />
-    </Card>
+    </SettingsCard>
   );
 }
 

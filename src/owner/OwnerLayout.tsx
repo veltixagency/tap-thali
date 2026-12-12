@@ -76,8 +76,20 @@ function PausedAccount({
   return (
     <main className="grid min-h-dvh place-items-center bg-[#F6F1E7] p-6 text-[#151726]">
       <section className="flex w-full max-w-md flex-col items-center gap-5 rounded-3xl border border-[#EDE6D8] bg-white p-8 text-center shadow-[0_20px_40px_rgba(17,18,29,0.08)]">
-        <span aria-hidden="true" className="grid size-16 place-items-center rounded-2xl bg-[#FFF1CC]">
-          <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#8A5A00" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <span
+          aria-hidden="true"
+          className="grid size-16 place-items-center rounded-2xl bg-[#FFF1CC]"
+        >
+          <svg
+            width="30"
+            height="30"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="#8A5A00"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
             <rect x="5" y="11" width="14" height="10" rx="2" />
             <path d="M8 11V7a4 4 0 0 1 8 0v4" />
           </svg>
@@ -226,7 +238,8 @@ function OwnerShell() {
 
   // Suspended by the platform admin, or the plan date has passed: no dashboard until renewed.
   // (Customers are already blocked from ordering in the database.)
-  const planEnded = !!restaurant.plan_expires_at && new Date(restaurant.plan_expires_at) <= new Date();
+  const planEnded =
+    !!restaurant.plan_expires_at && new Date(restaurant.plan_expires_at) <= new Date();
   if (!restaurant.is_active || planEnded)
     return (
       <PausedAccount
@@ -364,7 +377,7 @@ function Avatar({ restaurant, size }: { restaurant: Restaurant; size: 'sm' | 'md
   );
 }
 
-/** Side bar logo: "Table Order." with an amber dot (GoMeal style). */
+/** Side bar logo: App name with an amber dot (GoMeal style). */
 function Brand() {
   return (
     <Link

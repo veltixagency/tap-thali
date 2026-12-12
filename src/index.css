@@ -303,3 +303,7 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .inbox-new, .inbox-late { animation: none; }
 }
+
+/* horizontal pill rows (settings menu on phones) */
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
