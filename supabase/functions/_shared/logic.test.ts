@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CreateOwnerInput,
   CreateStaffInput,
+  ResetOwnerInput,
   corsHeaders,
   generateTempPassword,
   isAllowedOrigin,
@@ -96,6 +97,17 @@ describe('owner-create-staff input', () => {
     expect(
       CreateStaffInput.safeParse({ displayName: 'Raju', email: 'r@s.in', restaurantId: 'x' })
         .success,
+    ).toBe(false);
+  });
+});
+
+describe('admin-reset-owner input', () => {
+  it('takes only a restaurant id (the owner email is looked up on the server)', () => {
+    const id = '8f1f2a8e-3a3b-4c1d-9e2f-1a2b3c4d5e6f';
+    expect(ResetOwnerInput.parse({ restaurantId: id })).toEqual({ restaurantId: id });
+    expect(ResetOwnerInput.safeParse({ restaurantId: 'x' }).success).toBe(false);
+    expect(
+      ResetOwnerInput.safeParse({ restaurantId: id, email: 'someone@else.in' }).success,
     ).toBe(false);
   });
 });

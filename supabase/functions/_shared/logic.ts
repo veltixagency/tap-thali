@@ -80,6 +80,9 @@ export function isAllowedOrigin(origin: string | null, allowedCsv: string): bool
 }
 
 /** Error codes the admin screen understands. Never send raw errors to the browser. */
+/** admin-reset-owner: only the restaurant id; the owner's email is looked up on the server. */
+export const ResetOwnerInput = z.object({ restaurantId: z.uuid() }).strict();
+
 export type ErrorCode =
   | 'METHOD_NOT_ALLOWED'
   | 'ORIGIN_NOT_ALLOWED'
@@ -88,6 +91,7 @@ export type ErrorCode =
   | 'INPUT_INVALID'
   | 'EMAIL_IN_USE'
   | 'SLUG_IN_USE'
+  | 'OWNER_NOT_FOUND'
   | 'SERVER_ERROR';
 
 export function mapCreateError(message: string | undefined): ErrorCode {
