@@ -67,6 +67,17 @@ export interface LiveBoard {
   calls?: LiveCall[];
   /** Guests asking to cancel an order that was already accepted (oldest first). */
   cancel_requests?: CancelRequest[];
+  /** Bills moved to the counter: the table is free, the bill still needs paying. */
+  counter_bills?: CounterBill[];
+}
+
+export interface CounterBill {
+  id: string; // session id
+  bill_no: number;
+  grand_total: number;
+  table_number: number;
+  table_label: string | null;
+  counter_at: string;
 }
 
 export interface CancelRequest {

@@ -25,7 +25,7 @@ import { enablePush } from '../lib/push';
 import { ownerOutbox, type OutboxAction } from '../lib/outbox';
 import { BillSheet } from './BillSheet';
 import { t } from '../lib/strings';
-import { fetchAnalytics, istDate, type Analytics } from '../lib/billing';
+import { fetchAnalytics, istDate, istTime, type Analytics } from '../lib/billing';
 import {
   Card,
   EmptyState,
@@ -786,6 +786,48 @@ export function LivePage() {
         onStartShift={() => void startShift()}
       />
 
+      {/* ---------- bills waiting at the counter ---------- */}
+      {(board?.counter_bills ?? []).length > 0 && (
+        <section
+          aria-label={t.counterTitle}
+          data-testid="counter-bills"
+          className="mb-4 rounded-[1.75rem] border border-line/70 bg-surface p-3 shadow-card md:p-5"
+        >
+          <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="text-lg font-extrabold">
+              💳 {t.counterTitle}{' '}
+              <span className="rounded-full bg-warning-soft px-2.5 py-0.5 text-sm text-warning">
+                {board!.counter_bills!.length}
+              </span>
+            </h2>
+            <p className="text-sm text-muted">{t.counterHelp}</p>
+          </div>
+          <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+            {board!.counter_bills!.map((c) => (
+              <li key={c.id}>
+                <button
+                  type="button"
+                  onClick={() => setBillFor(c.id)}
+                  className="flex min-h-16 w-full items-center justify-between gap-3 rounded-2xl bg-surface-2 px-4 text-left hover:bg-primary-soft"
+                >
+                  <span>
+                    <span className="block font-extrabold">
+                      {t.billNo} #{c.bill_no}
+                    </span>
+                    <span className="block text-sm text-muted">
+                      {t.wasTable} {c.table_number} · {istTime(c.counter_at)}
+                    </span>
+                  </span>
+                  <span className="text-lg font-extrabold tabular-nums">
+                    {formatRupees(c.grand_total)}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {/* ---------- guests calling staff ---------- */}
       {calls.length > 0 && <CallsPanel calls={calls} now={now} onAct={actOnCall} />}
 
@@ -1060,7 +1102,15 @@ export function LivePage() {
         </Link>
       </div>
 
-      {billFor && <BillSheet sessionId={billFor} onClose={() => setBillFor(null)} />}
+      {billFor && (
+        <BillSheet
+          sessionId={billFor}
+          onClose={() => setBillFor(null)}
+          freeTables={tables
+            .filter((x) => !x.session)
+            .map((x) => ({ id: x.id, number: x.number, label: x.label }))}
+        />
+      )}
 
       {current && (
         <OrderPopup

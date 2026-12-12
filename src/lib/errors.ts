@@ -13,6 +13,9 @@ const MESSAGES: Record<string, string> = {
   TABLE_INACTIVE: 'This table is not in use.',
   DEVICE_BLOCKED: 'Ordering is not available from this phone.',
   PENDING_ORDER_EXISTS: 'Please wait, your last order is being confirmed.',
+  BILL_LOCKED:
+    'The bill for this table is already asked. Tap "Order more" on your bill to add items.',
+  TABLE_BUSY: 'That table already has a running bill. Pick a free table.',
   TOO_MANY_ORDERS: 'Too many orders. Please wait a few minutes.',
   TOO_MANY_CALLS: 'You have called staff many times. Please wait a few minutes.',
   NOT_PAID_YET: 'You can rate after the bill is paid.',

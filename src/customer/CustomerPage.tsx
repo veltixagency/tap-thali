@@ -17,6 +17,7 @@ import {
   cancelCall,
   cancelOrder,
   requestCancel,
+  orderMore,
   type CallKind,
   fetchMySession,
   fetchTable,
@@ -37,6 +38,7 @@ import { ItemSheet } from './ItemSheet';
 import { CallButton, CallSheet, CallStatus } from './CallStaff';
 import { MenuList } from './MenuList';
 import { OrderView } from './OrderView';
+import { TableBusy } from './TableBusy';
 
 /** An order that was pressed but has not reached the server yet (kept on the phone). */
 interface QueuedOrder {
@@ -127,7 +129,7 @@ export function CustomerPage() {
         // Only a RUNNING bill opens the status page. A paid / closed bill never does:
         // the next guest scanning on this phone must land on the menu, fresh.
         const st = m.session?.status;
-        if (st === 'open' || st === 'bill_requested') setView('order');
+        if (st === 'open' || st === 'bill_requested' || st === 'at_counter') setView('order');
       }
     } catch {
       /* offline or bot check pending: keep what we have, try again later */
@@ -249,6 +251,39 @@ export function CustomerPage() {
     }
   };
 
+  // "Order more" after asking for the bill: unlock it, then back to the menu.
+  const [unlocking, setUnlocking] = useState(false);
+  const doOrderMore = async () => {
+    setUnlocking(true);
+    setOrderError(null);
+    try {
+      await orderMore(token);
+      await loadMine();
+      setView('menu');
+    } catch (e) {
+      setOrderError(friendlyError(e));
+    } finally {
+      setUnlocking(false);
+    }
+  };
+
+  // A new phone at a table that already has someone else's running bill.
+  const busyKey = `to.busyok.${token}`;
+  // "I'm with them" is remembered for 3 hours, and forgotten as soon as the table is free.
+  const [busyOk, setBusyOk] = useState(
+    () => Date.now() - (readJson<number>(busyKey) ?? 0) < 3 * 60 * 60 * 1000,
+  );
+  const joinBusyTable = () => {
+    writeJson(busyKey, Date.now());
+    setBusyOk(true);
+  };
+  useEffect(() => {
+    if (busyOk && mine && !mine.table_has_active_session) {
+      writeJson(busyKey, null);
+      setBusyOk(false);
+    }
+  }, [busyOk, mine, busyKey]);
+
   const doCall = async (kind: CallKind, callNote: string) => {
     setCalling(true);
     setCallError(null);
@@ -343,7 +378,17 @@ export function CustomerPage() {
   const canOrder = info.ordering_status === 'open' && !queued;
   const ownerOnline = mine?.owner_online ?? info.owner_online;
   const bill = mine?.session ?? null;
-  const activeBill = bill && (bill.status === 'open' || bill.status === 'bill_requested');
+  const activeBill =
+    bill &&
+    (bill.status === 'open' || bill.status === 'bill_requested' || bill.status === 'at_counter');
+  // Someone else's bill is running on this table and this phone is not on it.
+  const tableBusy =
+    !!mine &&
+    mine.table_has_active_session &&
+    !mine.table_session_mine &&
+    !activeBill &&
+    !queued &&
+    !busyOk;
   const count = cartCount(cart);
 
   return (
@@ -424,10 +469,21 @@ export function CustomerPage() {
             onCancel={(id) => void doCancel(id)}
             onAskCancel={doAskCancel}
             onAddMore={() => setView('menu')}
+            onOrderMore={() => void doOrderMore()}
+            unlocking={unlocking}
+            movedToTable={mine?.moved_to_table ?? null}
             myRating={mine?.my_rating ?? null}
             onRated={() => void loadMine()}
           />
         </>
+      ) : tableBusy ? (
+        <TableBusy
+          finishing={mine?.table_session_status === 'bill_requested'}
+          callOpen={mine?.call?.status === 'open' || mine?.call?.status === 'accepted'}
+          calling={calling}
+          onJoin={joinBusyTable}
+          onCallStaff={() => void doCall('waiter', t.busyCallNote)}
+        />
       ) : (
         <>
           {info.ordering_status === 'table_closed' && (

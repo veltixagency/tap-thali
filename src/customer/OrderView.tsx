@@ -297,6 +297,9 @@ export function OrderView({
   restaurant,
   queued,
   onAddMore,
+  onOrderMore,
+  unlocking = false,
+  movedToTable = null,
   onCancel,
   onAskCancel,
   onRequestBill,
@@ -311,6 +314,11 @@ export function OrderView({
   restaurant: ReceiptRestaurant;
   queued: CartLine[] | null;
   onAddMore: () => void;
+  /** Bill was asked: unlock it so the group can add items. */
+  onOrderMore?: () => void;
+  unlocking?: boolean;
+  /** Staff moved this bill to another table. */
+  movedToTable?: number | null;
   onCancel: (orderId: string) => void;
   /** Ask to cancel an accepted round (staff decide). */
   onAskCancel?: (orderId: string, note: string) => Promise<boolean>;
@@ -449,6 +457,15 @@ export function OrderView({
         </div>
       )}
 
+      {movedToTable !== null && (
+        <p
+          role="status"
+          className="guest-up rounded-2xl bg-info-soft p-3 text-[15px] font-bold text-info"
+        >
+          {t.billMovedTo} {movedToTable}
+        </p>
+      )}
+
       {rounds.length > 0 && <Rounds rounds={rounds} onAskCancel={onAskCancel} />}
 
       {bill && hasAccepted && (
@@ -461,10 +478,13 @@ export function OrderView({
             {t.yourBill} · {t.billNo} #{bill.bill_no}
           </h2>
           <BillTotals bill={bill} />
-          {bill.status === 'bill_requested' ? (
+          {bill.status === 'bill_requested' || bill.status === 'at_counter' ? (
             <div className="mt-3 flex flex-col gap-2">
-              <p role="status" className="text-[15px] font-bold text-success">
-                {t.billRequested}
+              <p
+                role="status"
+                className={`text-[15px] font-bold ${bill.status === 'at_counter' ? 'text-warning' : 'text-success'}`}
+              >
+                {bill.status === 'at_counter' ? t.billAtCounter : t.billRequested}
               </p>
               {bill.upi && (
                 <a
@@ -504,9 +524,18 @@ export function OrderView({
         </div>
       )}
 
-      <Button block onClick={onAddMore} disabled={Boolean(queued)}>
-        {t.addMore}
-      </Button>
+      {bill?.status === 'at_counter' ? null : bill?.status === 'bill_requested' && onOrderMore ? (
+        <div className="flex flex-col gap-1">
+          <Button block variant="secondary" loading={unlocking} onClick={onOrderMore}>
+            {t.orderMoreAfterBill}
+          </Button>
+          <p className="text-center text-sm text-muted">{t.orderMoreHelp}</p>
+        </div>
+      ) : (
+        <Button block onClick={onAddMore} disabled={Boolean(queued)}>
+          {t.addMore}
+        </Button>
+      )}
     </div>
   );
 }

@@ -11,7 +11,7 @@ import { Badge, Button, ErrorState, Input, Modal, Select, SkeletonList } from '.
 import { useOwner } from './OwnerLayout';
 import { LIVE_CHANGED_EVENT, SYNCED_EVENT, useOutboxItems } from './useSync';
 
-type Mode = 'main' | 'discount' | 'pay' | 'unpaid' | 'reopen';
+type Mode = 'main' | 'discount' | 'pay' | 'unpaid' | 'reopen' | 'move';
 type Method = 'upi' | 'cash' | 'card' | 'split';
 
 const DISCOUNT_REASONS = ['Late order', 'Regular customer', 'Food not good'];
@@ -21,7 +21,16 @@ const DISCOUNT_REASONS = ['Late order', 'Regular customer', 'Food not good'];
  * (UPI / cash / card / split), 5-minute undo, close unpaid, reopen. Every money
  * action goes through the offline outbox, so it is never lost and never applied twice.
  */
-export function BillSheet({ sessionId, onClose }: { sessionId: string; onClose: () => void }) {
+export function BillSheet({
+  sessionId,
+  onClose,
+  freeTables,
+}: {
+  sessionId: string;
+  onClose: () => void;
+  /** Free tables (from the live board). When given, the bill can be moved to one. */
+  freeTables?: { id: string; number: number; label: string | null }[];
+}) {
   const { staff, isOwner, syncNow } = useOwner();
   const { session } = useAuth();
   const userId = session?.user.id ?? '';
@@ -124,7 +133,8 @@ export function BillSheet({ sessionId, onClose }: { sessionId: string; onClose: 
       </Modal>
     );
 
-  const open = bill.status === 'open' || bill.status === 'bill_requested';
+  const atCounter = bill.status === 'at_counter';
+  const open = bill.status === 'open' || bill.status === 'bill_requested' || atCounter;
   const accepted = bill.rounds.filter((r) => r.status === 'accepted');
   const hasPending = bill.rounds.some((r) => r.status === 'pending');
   const activeItems = accepted.flatMap((r) => r.items.filter((i) => i.status === 'active'));
@@ -137,6 +147,7 @@ export function BillSheet({ sessionId, onClose }: { sessionId: string; onClose: 
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap gap-2">
           {bill.status === 'bill_requested' && <Badge tone="info">{t.billRequestedBadge}</Badge>}
+          {atCounter && <Badge tone="warning">{t.atCounterBadge}</Badge>}
           {bill.status === 'paid' && <Badge tone="success">✓ {t.paid}</Badge>}
           {bill.status === 'unpaid_closed' && <Badge tone="danger">{t.closedUnpaid}</Badge>}
           {paidWaiting && <Badge tone="warning">{t.paidWaitingSync}</Badge>}
@@ -293,6 +304,61 @@ export function BillSheet({ sessionId, onClose }: { sessionId: string; onClose: 
                 {t.closeUnpaid}
               </Button>
             )}
+            {!atCounter && (
+              <div className="col-span-2 mt-1 rounded-2xl bg-surface-2 p-3">
+                <p className="mb-2 text-sm font-bold">{t.tableHandoverTitle}</p>
+                <div className="grid grid-cols-2 gap-2">
+                  <Button
+                    variant="secondary"
+                    disabled={hasPending || accepted.length === 0}
+                    onClick={() =>
+                      void act('move_to_counter', { p_session_id: sessionId }, t.moveToCounter)
+                    }
+                  >
+                    {t.moveToCounter}
+                  </Button>
+                  {freeTables && (
+                    <Button
+                      variant="secondary"
+                      disabled={freeTables.length === 0}
+                      onClick={() => setMode('move')}
+                    >
+                      {t.moveTable}
+                    </Button>
+                  )}
+                </div>
+                <p className="mt-2 text-xs text-muted">
+                  {hasPending ? t.pendingFirst : t.moveToCounterHelp}
+                </p>
+              </div>
+            )}
+          </div>
+        )}
+
+        {mode === 'move' && freeTables && (
+          <div className="flex flex-col gap-3 rounded-2xl border-2 border-line p-3">
+            <p className="font-bold">{t.moveTablePick}</p>
+            <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
+              {freeTables.map((ft) => (
+                <button
+                  key={ft.id}
+                  type="button"
+                  onClick={() =>
+                    void act(
+                      'move_table',
+                      { p_session_id: sessionId, p_to_table_id: ft.id },
+                      `${t.moveTable} → ${t.table} ${ft.number}`,
+                    )
+                  }
+                  className="grid min-h-14 place-items-center rounded-2xl bg-surface-2 text-lg font-extrabold hover:bg-primary-soft"
+                >
+                  {ft.number}
+                </button>
+              ))}
+            </div>
+            <Button variant="secondary" onClick={() => setMode('main')}>
+              {t.cancel}
+            </Button>
           </div>
         )}
 

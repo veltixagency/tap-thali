@@ -53,7 +53,7 @@ export interface BillRound {
 }
 export interface Bill {
   id: string;
-  status: 'open' | 'bill_requested' | 'paid' | 'unpaid_closed' | 'cancelled';
+  status: 'open' | 'bill_requested' | 'at_counter' | 'paid' | 'unpaid_closed' | 'cancelled';
   bill_no: number;
   table_number: number;
   subtotal: number;
@@ -91,6 +91,12 @@ export interface StaffCall {
 export interface MySession {
   session: Bill | null;
   table_has_active_session: boolean;
+  /** Status of the table's running bill (it may be other people's). */
+  table_session_status?: 'open' | 'bill_requested' | null;
+  /** true when that running bill is this phone's own. */
+  table_session_mine?: boolean;
+  /** Staff moved this phone's bill to another table. */
+  moved_to_table?: number | null;
   owner_online: boolean;
   call?: StaffCall | null;
   my_rating?: { stars: number; comment: string | null } | null;
@@ -244,6 +250,12 @@ export async function placeOrder(token: string, input: PlaceOrderInput) {
 export async function requestBill(token: string) {
   await ensureCustomerLogin();
   return must(await customerDb().rpc('customer_request_bill', { p_qr_token: token }));
+}
+
+/** After "Ask for bill": unlock the bill so the group can order more. */
+export async function orderMore(token: string) {
+  await ensureCustomerLogin();
+  return must(await customerDb().rpc('customer_order_more', { p_qr_token: token }));
 }
 
 export async function cancelOrder(orderId: string) {

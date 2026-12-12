@@ -18,6 +18,8 @@ export type OutboxKind =
   | 'mark_paid'
   | 'undo_payment'
   | 'close_unpaid'
+  | 'move_to_counter'
+  | 'move_table'
   | 'reopen_bill'
   | 'service_request';
 
