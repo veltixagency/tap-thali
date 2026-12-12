@@ -11,6 +11,7 @@ import {
   Button,
   EmptyState,
   ErrorState,
+  IconLock,
   IconLogout,
   Input,
   Modal,
@@ -19,6 +20,7 @@ import {
   Spinner,
   useToast,
 } from '../ui';
+import { PasswordForm } from '../owner/SettingsBits';
 
 /* ---------- look ---------- */
 
@@ -55,7 +57,10 @@ function kindOf(r: Restaurant): Kind {
   return 'active';
 }
 
-const KIND_LOOK: Record<Kind, { label: string; pill: string; dot: string; note: string; bar: string }> = {
+const KIND_LOOK: Record<
+  Kind,
+  { label: string; pill: string; dot: string; note: string; bar: string }
+> = {
   active: {
     label: t.statusActive,
     pill: 'bg-[#E5F5EA] text-[#14643A]',
@@ -145,6 +150,7 @@ function AdminDashboard() {
   const [adding, setAdding] = useState(false);
   const [created, setCreated] = useState<CreatedLogin | null>(null);
   const [resetFor, setResetFor] = useState<Restaurant | null>(null);
+  const [myPassword, setMyPassword] = useState(false);
 
   const email = session?.user.email ?? '';
   const initials = (email.slice(0, 2) || 'AD').toUpperCase();
@@ -183,7 +189,12 @@ function AdminDashboard() {
   const stats = [
     { label: t.statTotal, value: list.length, note: t.statTotalNote, dot: 'bg-white' },
     { label: t.statActive, value: counts.active, note: t.statActiveNote, dot: 'bg-[#4ADE80]' },
-    { label: t.statExpiring, value: counts.expiring, note: t.statExpiringNote, dot: 'bg-[#FBBF24]' },
+    {
+      label: t.statExpiring,
+      value: counts.expiring,
+      note: t.statExpiringNote,
+      dot: 'bg-[#FBBF24]',
+    },
     {
       label: t.statInactive,
       value: counts.expired + counts.suspended,
@@ -213,7 +224,15 @@ function AdminDashboard() {
           >
             <div className="flex items-center gap-3.5">
               <div className="grid size-[42px] place-items-center rounded-[14px] bg-[#FF7A1A] shadow-[0_6px_16px_rgba(255,122,26,0.35)]">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#11121D" strokeWidth="2.2" aria-hidden="true">
+                <svg
+                  width="24"
+                  height="24"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="#11121D"
+                  strokeWidth="2.2"
+                  aria-hidden="true"
+                >
                   <circle cx="12" cy="12" r="9" />
                   <circle cx="12" cy="12" r="5.5" />
                   <circle cx="12" cy="12" r="1.6" fill="#11121D" />
@@ -221,11 +240,22 @@ function AdminDashboard() {
               </div>
               <span className="text-xl font-black tracking-tight text-white">{t.brandName}</span>
               <span aria-hidden="true" className="hidden h-[22px] w-px bg-white/15 sm:block" />
-              <span className="hidden text-sm font-bold text-[#B9BCCB] sm:block">{t.adminControlRoom}</span>
+              <span className="hidden text-sm font-bold text-[#B9BCCB] sm:block">
+                {t.adminControlRoom}
+              </span>
             </div>
 
             <label className="order-last flex h-[46px] w-full items-center gap-2.5 rounded-[14px] border border-white/10 bg-black/25 px-4 text-[#B9BCCB] md:order-none md:w-auto md:max-w-[380px] md:flex-1">
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+              <svg
+                width="17"
+                height="17"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                aria-hidden="true"
+              >
                 <circle cx="11" cy="11" r="7" />
                 <path d="M20 20l-3.5-3.5" />
               </svg>
@@ -245,10 +275,21 @@ function AdminDashboard() {
                   {initials}
                 </span>
                 <span className="flex flex-col leading-tight">
-                  <span className="max-w-[180px] truncate text-sm font-extrabold text-white">{email}</span>
+                  <span className="max-w-[180px] truncate text-sm font-extrabold text-white">
+                    {email}
+                  </span>
                   <span className="text-xs font-semibold text-[#9EA2B4]">{t.adminRole}</span>
                 </span>
               </div>
+              <button
+                type="button"
+                onClick={() => setMyPassword(true)}
+                className="inline-flex h-[46px] items-center gap-2 rounded-[14px] border border-white/10 bg-white/[0.04] px-3.5 text-sm font-extrabold text-white hover:bg-white/10"
+              >
+                <IconLock size={18} />
+                <span className="hidden sm:inline">{t.myPasswordButton}</span>
+                <span className="sr-only sm:hidden">{t.myPasswordButton}</span>
+              </button>
               <button
                 type="button"
                 onClick={() => void signOut()}
@@ -263,7 +304,9 @@ function AdminDashboard() {
 
           <div className="flex flex-wrap items-end justify-between gap-5">
             <div className="flex flex-col gap-2.5">
-              <span className="text-[13px] font-extrabold tracking-[0.12em] text-[#FFB27A] uppercase">{today}</span>
+              <span className="text-[13px] font-extrabold tracking-[0.12em] text-[#FFB27A] uppercase">
+                {today}
+              </span>
               <h1 className="m-0 text-[34px] leading-[1.08] font-black tracking-tight text-white sm:text-[44px]">
                 {greeting()}
               </h1>
@@ -274,7 +317,16 @@ function AdminDashboard() {
               onClick={() => setAdding(true)}
               className="inline-flex h-[54px] items-center gap-2.5 rounded-2xl bg-[#FF7A1A] px-6 text-[15px] font-black text-[#11121D] shadow-[0_10px_26px_rgba(255,122,26,0.35)] hover:bg-[#FF8A33]"
             >
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" aria-hidden="true">
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.8"
+                strokeLinecap="round"
+                aria-hidden="true"
+              >
                 <path d="M12 5v14M5 12h14" />
               </svg>
               {t.addRestaurant}
@@ -289,9 +341,13 @@ function AdminDashboard() {
               >
                 <div className="flex items-center gap-2">
                   <span className={`size-2 rounded-full ${s.dot}`} />
-                  <span className="text-xs font-extrabold tracking-[0.06em] text-[#B9BCCB] uppercase">{s.label}</span>
+                  <span className="text-xs font-extrabold tracking-[0.06em] text-[#B9BCCB] uppercase">
+                    {s.label}
+                  </span>
                 </div>
-                <span className="text-4xl leading-none font-black text-white">{data ? s.value : '–'}</span>
+                <span className="text-4xl leading-none font-black text-white">
+                  {data ? s.value : '–'}
+                </span>
                 <span className="text-[13px] text-[#9EA2B4]">{s.note}</span>
               </div>
             ))}
@@ -311,7 +367,11 @@ function AdminDashboard() {
                 </span>
               )}
             </div>
-            <div role="group" aria-label={t.adminTitle} className="flex flex-wrap gap-1.5 rounded-2xl bg-[#F3EEE4] p-[5px]">
+            <div
+              role="group"
+              aria-label={t.adminTitle}
+              className="flex flex-wrap gap-1.5 rounded-2xl bg-[#F3EEE4] p-[5px]"
+            >
               {filters.map((f) => {
                 const on = filter === f.id;
                 return (
@@ -321,7 +381,9 @@ function AdminDashboard() {
                     aria-pressed={on}
                     onClick={() => setFilter(f.id)}
                     className={`h-10 rounded-xl px-4 text-sm font-extrabold ${
-                      on ? 'bg-white text-[#11121D] shadow-[0_2px_8px_rgba(17,18,29,0.10)]' : 'text-[#5B6072] hover:text-[#11121D]'
+                      on
+                        ? 'bg-white text-[#11121D] shadow-[0_2px_8px_rgba(17,18,29,0.10)]'
+                        : 'text-[#5B6072] hover:text-[#11121D]'
                     }`}
                   >
                     {f.label} <span className="opacity-60">{f.count}</span>
@@ -347,7 +409,9 @@ function AdminDashboard() {
                   r={r}
                   tint={TINTS[i % TINTS.length]}
                   onPlan={(iso) => void act(() => api.setRestaurantStatus(r.id, r.is_active, iso))}
-                  onToggle={() => void act(() => api.setRestaurantStatus(r.id, !r.is_active, r.plan_expires_at))}
+                  onToggle={() =>
+                    void act(() => api.setRestaurantStatus(r.id, !r.is_active, r.plan_expires_at))
+                  }
                   onReset={() => setResetFor(r)}
                 />
               ))}
@@ -370,6 +434,7 @@ function AdminDashboard() {
       {created && <CreatedModal login={created} onClose={() => setCreated(null)} />}
 
       {resetFor && <ResetModal restaurant={resetFor} onClose={() => setResetFor(null)} />}
+      {myPassword && <MyPasswordModal email={email} onClose={() => setMyPassword(false)} />}
     </div>
   );
 }
@@ -410,7 +475,9 @@ function RestaurantCard({
           <h3 className="m-0 truncate text-xl leading-tight font-black">{r.name}</h3>
           <span className="text-sm font-bold text-[#B4500A]">/{r.slug}</span>
         </div>
-        <span className={`inline-flex flex-none items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-black tracking-wide uppercase ${look.pill}`}>
+        <span
+          className={`inline-flex flex-none items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-black tracking-wide uppercase ${look.pill}`}
+        >
           <span className={`size-1.5 rounded-full ${look.dot}`} />
           {look.label}
         </span>
@@ -418,7 +485,10 @@ function RestaurantCard({
 
       <div className="flex flex-col gap-2.5 rounded-[18px] border border-[#F0EADF] bg-[#FAF7F1] p-4">
         <div className="flex items-center justify-between gap-3">
-          <label htmlFor={dateId} className="text-xs font-black tracking-[0.06em] text-[#5B6072] uppercase">
+          <label
+            htmlFor={dateId}
+            className="text-xs font-black tracking-[0.06em] text-[#5B6072] uppercase"
+          >
             {t.planUntil}
           </label>
           <span className={`text-[13px] font-extrabold ${look.note}`}>{planNote(r)}</span>
@@ -453,7 +523,9 @@ function RestaurantCard({
           onClick={onToggle}
           aria-label={`${r.is_active ? t.suspend : t.activate}: ${r.name}`}
           className={`h-[46px] flex-[1_1_0] rounded-[13px] border bg-white px-3 text-sm font-extrabold ${
-            r.is_active ? 'border-[#F3C7C2] text-[#B42318] hover:bg-[#FFF5F4]' : 'border-[#BFE3CB] text-[#14643A] hover:bg-[#F2FBF5]'
+            r.is_active
+              ? 'border-[#F3C7C2] text-[#B42318] hover:bg-[#FFF5F4]'
+              : 'border-[#BFE3CB] text-[#14643A] hover:bg-[#F2FBF5]'
           }`}
         >
           {r.is_active ? t.suspend : t.activate}
@@ -499,18 +571,24 @@ function CreatedModal({ login, onClose }: { login: CreatedLogin; onClose: () => 
         <div className="rounded-[20px] border border-[#EFE8DB] bg-[#FAF7F1]">
           <dl className="m-0 flex flex-col gap-3 p-4">
             <div className="flex flex-wrap justify-between gap-x-3 gap-y-1">
-              <dt className="text-xs font-black tracking-[0.06em] text-[#5B6072] uppercase">{t.loginLink}</dt>
+              <dt className="text-xs font-black tracking-[0.06em] text-[#5B6072] uppercase">
+                {t.loginLink}
+              </dt>
               <dd className="m-0 text-sm font-bold break-all">{loginUrl}</dd>
             </div>
             <div className="flex flex-wrap justify-between gap-x-3 gap-y-1">
-              <dt className="text-xs font-black tracking-[0.06em] text-[#5B6072] uppercase">{t.ownerEmail}</dt>
+              <dt className="text-xs font-black tracking-[0.06em] text-[#5B6072] uppercase">
+                {t.ownerEmail}
+              </dt>
               <dd className="m-0 text-sm font-bold break-all">{login.ownerEmail}</dd>
             </div>
           </dl>
           <div aria-hidden="true" className="mx-4 border-t-2 border-dashed border-[#E2D8C6]" />
           <div className="flex flex-wrap items-center justify-between gap-3 p-4">
             <div className="flex min-w-0 flex-col gap-1.5">
-              <span className="text-xs font-black tracking-[0.06em] text-[#8A3D06] uppercase">{t.tempPassword}</span>
+              <span className="text-xs font-black tracking-[0.06em] text-[#8A3D06] uppercase">
+                {t.tempPassword}
+              </span>
               <span className="font-mono text-2xl font-semibold tracking-wider text-[#11121D] select-all">
                 {login.tempPassword}
               </span>
@@ -530,7 +608,9 @@ function CreatedModal({ login, onClose }: { login: CreatedLogin; onClose: () => 
         </p>
 
         <div className="flex flex-col gap-2.5">
-          <p className="m-0 text-xs font-black tracking-[0.06em] text-[#5B6072] uppercase">{t.nextSteps}</p>
+          <p className="m-0 text-xs font-black tracking-[0.06em] text-[#5B6072] uppercase">
+            {t.nextSteps}
+          </p>
           <ol className="m-0 flex list-none flex-col gap-2 p-0">
             {[t.nextStep1, t.nextStep2, t.nextStep3].map((step, i) => (
               <li key={step} className="flex items-center gap-3 text-sm font-semibold">
@@ -652,48 +732,126 @@ function AddRestaurantModal({
   );
 }
 
-/* ---------- reset password (unchanged logic) ---------- */
+/* ---------- owner password reset: new temporary password, no email needed ---------- */
 
 function ResetModal({ restaurant, onClose }: { restaurant: Restaurant; onClose: () => void }) {
   const toast = useToast();
-  const [email, setEmail] = useState('');
+  const [result, setResult] = useState<{ ownerEmail: string; tempPassword: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const loginUrl = `${window.location.origin}/login`;
+
+  async function copy(text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.show(t.copied);
+    } catch {
+      toast.show(t.genericError, 'error');
+    }
+  }
+
+  async function makeNew() {
+    setBusy(true);
+    setError(null);
+    try {
+      setResult(await api.resetOwnerPassword(restaurant.id));
+    } catch (err) {
+      setError(friendlyError(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!result)
+    return (
+      <Modal open onClose={onClose} title={`${t.resetOwnerTitle}: ${restaurant.name}`}>
+        <div className="flex flex-col gap-4">
+          <p className="m-0 text-[15px] leading-relaxed text-[#3A3E50]">{t.resetOwnerBody}</p>
+          <ul className="m-0 flex list-none flex-col gap-2 rounded-[16px] bg-[#FAF7F1] p-4 text-sm font-semibold text-[#3A3E50]">
+            <li>✓ {t.resetOwnerPoint1}</li>
+            <li>✓ {t.resetOwnerPoint2}</li>
+            <li>✓ {t.resetOwnerPoint3}</li>
+          </ul>
+          {error && (
+            <p role="alert" className="m-0 text-sm font-bold text-[#B42318]">
+              {error}
+            </p>
+          )}
+          <Button block loading={busy} onClick={() => void makeNew()}>
+            {t.resetOwnerConfirm}
+          </Button>
+        </div>
+      </Modal>
+    );
+
+  const allDetails = `${t.resetWhatsAppIntro} (${restaurant.name})\n\n${t.loginLink}: ${loginUrl}\n${t.ownerEmail}: ${result.ownerEmail}\n${t.tempPassword}: ${result.tempPassword}`;
   return (
-    <Modal open onClose={onClose} title={`${t.sendReset}: ${restaurant.name}`}>
-      <form
-        className="flex flex-col gap-4"
-        noValidate
-        onSubmit={async (e) => {
-          e.preventDefault();
-          if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
-            setError(t.wrongLogin);
-            return;
-          }
-          setBusy(true);
-          try {
-            await api.sendPasswordReset(email.trim().toLowerCase());
-            toast.show(t.resetSent);
-            onClose();
-          } catch (err) {
-            setError(friendlyError(err));
-          } finally {
-            setBusy(false);
-          }
-        }}
-      >
-        <Input
-          label={t.ownerEmail}
-          type="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          error={error}
-          autoCapitalize="none"
-        />
-        <Button type="submit" block loading={busy}>
-          {t.sendReset}
-        </Button>
-      </form>
+    <Modal open onClose={onClose} title={t.resetOwnerDone}>
+      <div className="flex flex-col gap-4">
+        <div className="rounded-[20px] border border-[#EFE8DB] bg-[#FAF7F1]">
+          <dl className="m-0 flex flex-col gap-3 p-4">
+            <div className="flex flex-wrap justify-between gap-x-3 gap-y-1">
+              <dt className="text-xs font-black tracking-[0.06em] text-[#5B6072] uppercase">
+                {t.ownerEmail}
+              </dt>
+              <dd className="m-0 text-sm font-bold break-all">{result.ownerEmail}</dd>
+            </div>
+          </dl>
+          <div aria-hidden="true" className="mx-4 border-t-2 border-dashed border-[#E2D8C6]" />
+          <div className="flex flex-wrap items-center justify-between gap-3 p-4">
+            <div className="flex min-w-0 flex-col gap-1.5">
+              <span className="text-xs font-black tracking-[0.06em] text-[#8A3D06] uppercase">
+                {t.tempPassword}
+              </span>
+              <span className="font-mono text-2xl font-semibold tracking-wider text-[#11121D] select-all">
+                {result.tempPassword}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => void copy(result.tempPassword)}
+              className="inline-flex h-[46px] items-center gap-2 rounded-[13px] bg-[#11121D] px-4 text-sm font-extrabold text-white hover:bg-[#23253A]"
+            >
+              {t.copy}
+            </button>
+          </div>
+        </div>
+        <p className="m-0 rounded-[14px] bg-[#FFF4DB] px-3.5 py-3 text-sm leading-snug text-[#5C3B00]">
+          {t.resetOwnerNote}
+        </p>
+        <div className="flex flex-wrap gap-2.5">
+          <a
+            href={`https://wa.me/?text=${encodeURIComponent(allDetails)}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex h-[54px] flex-[1.4_1_200px] items-center justify-center gap-2.5 rounded-[15px] bg-[#FF7A1A] text-[15px] font-black text-[#11121D] no-underline shadow-[0_10px_24px_rgba(255,122,26,0.30)] hover:bg-[#FF8A33]"
+          >
+            {t.sendWhatsApp}
+          </a>
+          <button
+            type="button"
+            onClick={() => void copy(allDetails)}
+            className="h-[54px] flex-[1_1_160px] rounded-[15px] border border-[#E4DDCF] bg-white text-sm font-extrabold text-[#151726] hover:bg-[#FAF7F1]"
+          >
+            {t.copyAll}
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+/* ---------- my own password (admin) ---------- */
+
+function MyPasswordModal({ email, onClose }: { email: string; onClose: () => void }) {
+  return (
+    <Modal open onClose={onClose} title={t.myPasswordTitle}>
+      <div className="flex flex-col gap-4">
+        <p className="m-0 text-sm font-semibold text-[#5B6072]">
+          {t.loginEmail}: <b className="text-[#151726]">{email}</b>
+        </p>
+        <PasswordForm onDone={onClose} onCancel={onClose} />
+      </div>
     </Modal>
   );
 }

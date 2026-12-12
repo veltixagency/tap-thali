@@ -41,6 +41,7 @@ const MESSAGES: Record<string, string> = {
   TABLE_HAS_OPEN_SESSION: 'This table has an open bill.',
   DELETE_NOT_ALLOWED: "History can't be deleted.",
   EMAIL_IN_USE: 'This email already has a login.',
+  OWNER_NOT_FOUND: 'This restaurant has no owner login.',
   SLUG_IN_USE: 'This short name is already taken.',
   ORIGIN_NOT_ALLOWED: 'This website is not allowed to do that.',
   METHOD_NOT_ALLOWED: t.genericError,

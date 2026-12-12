@@ -341,11 +341,15 @@ export async function setRestaurantStatus(
   );
 }
 
-export async function sendPasswordReset(email: string) {
-  const { error } = await db().auth.resetPasswordForEmail(email, {
-    redirectTo: `${window.location.origin}/login`,
-  });
-  if (error) throw error;
+/**
+ * Admin: give a restaurant owner a NEW temporary password (no email needed).
+ * The server finds the owner's email itself; the owner must choose a new
+ * password at next login.
+ */
+export function resetOwnerPassword(
+  restaurantId: string,
+): Promise<{ ownerEmail: string; tempPassword: string }> {
+  return invoke('admin-reset-owner', { restaurantId });
 }
 
 // ---------------- blocked phones ----------------

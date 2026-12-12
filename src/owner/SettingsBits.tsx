@@ -58,27 +58,19 @@ export function SettingsCard({
 }
 
 /**
- * Password reset inside Settings. Asks for the CURRENT password first, so nobody can
- * change it from a phone that was simply left logged in.
+ * Change your own password. Asks for the CURRENT password first, so nobody can
+ * change it from a phone or laptop that was simply left logged in.
+ * Used in owner Settings and in the admin page.
  */
-export function SecurityCard() {
-  const { session, changePassword, signOut } = useAuth();
+export function PasswordForm({ onDone, onCancel }: { onDone: () => void; onCancel: () => void }) {
+  const { session, changePassword } = useAuth();
   const toast = useToast();
   const email = session?.user.email ?? '';
-  const [open, setOpen] = useState(false);
   const [current, setCurrent] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
-
-  function reset() {
-    setOpen(false);
-    setCurrent('');
-    setPassword('');
-    setConfirm('');
-    setErrors({});
-  }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -107,13 +99,57 @@ export function SecurityCard() {
       // 2. set the new one
       await changePassword(parsed.data.password);
       toast.show(t.passwordChanged);
-      reset();
+      onDone();
     } catch (err) {
       setErrors({ password: friendlyError(err) });
     } finally {
       setBusy(false);
     }
   }
+
+  return (
+    <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
+      <PasswordInput
+        label={t.currentPassword}
+        autoComplete="current-password"
+        value={current}
+        onChange={(e) => setCurrent(e.target.value)}
+        error={errors.current}
+      />
+      <div className="grid gap-4 sm:grid-cols-2">
+        <PasswordInput
+          label={t.newPassword}
+          autoComplete="new-password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          help={t.passwordRule}
+          error={errors.password}
+        />
+        <PasswordInput
+          label={t.confirmPassword}
+          autoComplete="new-password"
+          value={confirm}
+          onChange={(e) => setConfirm(e.target.value)}
+          error={errors.confirm}
+        />
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <Button variant="secondary" onClick={onCancel}>
+          {t.cancel}
+        </Button>
+        <Button type="submit" loading={busy}>
+          {t.updatePassword}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/** Owner / staff Settings: "Login and password" card. */
+export function SecurityCard() {
+  const { session, signOut } = useAuth();
+  const email = session?.user.email ?? '';
+  const [open, setOpen] = useState(false);
 
   return (
     <SettingsCard
@@ -137,44 +173,9 @@ export function SecurityCard() {
         </div>
 
         {open && (
-          <form
-            onSubmit={onSubmit}
-            noValidate
-            className="flex flex-col gap-4 rounded-2xl border-2 border-[#d9d4fb] p-4"
-          >
-            <PasswordInput
-              label={t.currentPassword}
-              autoComplete="current-password"
-              value={current}
-              onChange={(e) => setCurrent(e.target.value)}
-              error={errors.current}
-            />
-            <div className="grid gap-4 sm:grid-cols-2">
-              <PasswordInput
-                label={t.newPassword}
-                autoComplete="new-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                help={t.passwordRule}
-                error={errors.password}
-              />
-              <PasswordInput
-                label={t.confirmPassword}
-                autoComplete="new-password"
-                value={confirm}
-                onChange={(e) => setConfirm(e.target.value)}
-                error={errors.confirm}
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <Button variant="secondary" onClick={reset}>
-                {t.cancel}
-              </Button>
-              <Button type="submit" loading={busy}>
-                {t.updatePassword}
-              </Button>
-            </div>
-          </form>
+          <div className="rounded-2xl border-2 border-[#d9d4fb] p-4">
+            <PasswordForm onDone={() => setOpen(false)} onCancel={() => setOpen(false)} />
+          </div>
         )}
 
         <button
