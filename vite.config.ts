@@ -21,9 +21,9 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,woff2,png,svg,webmanifest}'],
       },
       manifest: {
-        name: 'Table Order',
-        short_name: 'Table Order',
-        description: 'QR table ordering for restaurants',
+        name: 'Tap Thali',
+        short_name: 'Tap Thali',
+        description: 'Tap Thali: QR table ordering for restaurants',
         start_url: '/owner',
         scope: '/',
         display: 'standalone',
