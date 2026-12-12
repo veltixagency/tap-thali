@@ -38,4 +38,20 @@ describe('table busy screen', () => {
     );
     expect(screen.getByText(t.busyStaffComing)).toBeTruthy();
   });
+
+  it('a phone that already paid here cannot join, only call staff', () => {
+    render(
+      <TableBusy
+        finishing={false}
+        paidHere
+        callOpen={false}
+        calling={false}
+        onJoin={() => {}}
+        onCallStaff={() => {}}
+      />,
+    );
+    expect(screen.getByText(t.paidHereTitle)).toBeTruthy();
+    expect(screen.queryByText(t.busyJoin)).toBeNull();
+    expect(screen.getByText(t.busyCallFinishing)).toBeTruthy();
+  });
 });

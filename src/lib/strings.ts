@@ -251,6 +251,13 @@ export const en = {
     'Send this to the owner on WhatsApp. It is shown only once. At login they will be asked to set their own password.',
   resetWhatsAppIntro: 'Your Tap Thali password was reset',
   myPasswordButton: 'My password',
+  // paid guest guard
+  paidWantMore: 'Want something more? The staff will take your order.',
+  paidHereTitle: 'Your bill here is already paid',
+  paidHereBody: 'New guests are at this table now. To order more, please call the staff.',
+  guestLabel: 'Guest',
+  newPhoneBadge: 'New phone',
+  newPhoneHelp: 'First order from this phone on this bill. Check with the table.',
   // shift across pages
   tapToResumeSound: 'Shift is on. Tap anywhere to turn the order sound back on.',
   awayNewOrders: 'waiting',

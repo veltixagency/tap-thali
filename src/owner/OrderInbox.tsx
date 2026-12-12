@@ -17,6 +17,7 @@ import { t } from '../lib/strings';
  */
 export function OrderInbox({
   orders,
+  meta,
   cancels,
   now,
   soundOn,
@@ -28,6 +29,8 @@ export function OrderInbox({
   onStartShift,
 }: {
   orders: PendingOrder[];
+  /** order id → which phone (Guest 1, 2…) and whether it is new on that bill */
+  meta?: Map<string, { guest_no: number; new_phone: boolean }>;
   cancels: CancelRequest[];
   now: number;
   soundOn: boolean;
@@ -144,6 +147,7 @@ export function OrderInbox({
             <InboxCard
               key={o.id}
               order={o}
+              info={meta?.get(o.id)}
               rank={idx + 1}
               now={now}
               onAccept={() => onAccept(o)}
@@ -159,6 +163,7 @@ export function OrderInbox({
 
 function InboxCard({
   order: o,
+  info,
   rank,
   now,
   onAccept,
@@ -166,6 +171,7 @@ function InboxCard({
   onDetails,
 }: {
   order: PendingOrder;
+  info?: { guest_no: number; new_phone: boolean };
   rank: number;
   now: number;
   onAccept: () => void;
@@ -202,6 +208,7 @@ function InboxCard({
             </span>
             <span className="block text-xs font-bold text-muted">
               #{rank} · {t.round} {o.round_no}
+              {info ? ` · ${t.guestLabel} ${info.guest_no}` : ''}
             </span>
           </span>
         </div>
@@ -235,6 +242,11 @@ function InboxCard({
       {o.note && (
         <p className="mt-1 truncate text-sm">
           <b>{t.noteFromCustomer}:</b> {o.note}
+        </p>
+      )}
+      {info?.new_phone && (
+        <p className="mt-1.5 rounded-xl bg-[#fff3d6] px-2.5 py-1.5 text-xs font-extrabold text-[#8a5a00]">
+          📱 {t.newPhoneBadge} · {t.newPhoneHelp}
         </p>
       )}
       {o.geo_status === 'far' && (

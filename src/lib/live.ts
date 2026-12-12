@@ -71,6 +71,8 @@ export interface LiveBoard {
   counter_bills?: CounterBill[];
   /** false = owner closed the shop for new orders. */
   accepting_orders?: boolean;
+  /** Which phone sent each waiting order (Guest 1, 2…) and if it is new on that bill. */
+  pending_meta?: { id: string; guest_no: number; new_phone: boolean }[];
   /** Ids of tables where ordering is switched off. */
   off_tables?: string[];
 }

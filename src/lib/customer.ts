@@ -97,6 +97,8 @@ export interface MySession {
   table_session_mine?: boolean;
   /** Staff moved this phone's bill to another table. */
   moved_to_table?: number | null;
+  /** This phone paid (or was closed) on this table in the last 3 hours. */
+  paid_here_recently?: boolean;
   owner_online: boolean;
   call?: StaffCall | null;
   my_rating?: { stars: number; comment: string | null } | null;

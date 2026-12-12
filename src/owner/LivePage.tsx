@@ -811,6 +811,7 @@ export function LivePage() {
       {/* ---------- order inbox: every waiting order, oldest first ---------- */}
       <OrderInbox
         orders={queue}
+        meta={new Map((board?.pending_meta ?? []).map((m) => [m.id, m]))}
         cancels={cancels}
         now={now}
         soundOn={shiftOn}

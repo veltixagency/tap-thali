@@ -472,6 +472,10 @@ export function CustomerPage() {
             onOrderMore={() => void doOrderMore()}
             unlocking={unlocking}
             movedToTable={mine?.moved_to_table ?? null}
+            onCallStaff={() => {
+              setCallError(null);
+              setCallOpen(true);
+            }}
             myRating={mine?.my_rating ?? null}
             onRated={() => void loadMine()}
           />
@@ -479,6 +483,7 @@ export function CustomerPage() {
       ) : tableBusy ? (
         <TableBusy
           finishing={mine?.table_session_status === 'bill_requested'}
+          paidHere={mine?.paid_here_recently === true}
           callOpen={mine?.call?.status === 'open' || mine?.call?.status === 'accepted'}
           calling={calling}
           onJoin={joinBusyTable}

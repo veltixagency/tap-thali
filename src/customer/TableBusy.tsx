@@ -9,12 +9,15 @@ import { Button } from '../ui';
  */
 export function TableBusy({
   finishing,
+  paidHere = false,
   callOpen,
   calling,
   onJoin,
   onCallStaff,
 }: {
   finishing: boolean;
+  /** This phone already paid here: it may not join the new guests' bill. */
+  paidHere?: boolean;
   callOpen: boolean;
   calling: boolean;
   onJoin: () => void;
@@ -32,9 +35,11 @@ export function TableBusy({
         {finishing ? '⏳' : '🍽️'}
       </span>
       <h2 className="text-xl font-extrabold leading-tight">
-        {finishing ? t.busyFinishingTitle : t.busyTitle}
+        {paidHere ? t.paidHereTitle : finishing ? t.busyFinishingTitle : t.busyTitle}
       </h2>
-      <p className="text-[15px] text-ink-2">{finishing ? t.busyFinishingBody : t.busyBody}</p>
+      <p className="text-[15px] text-ink-2">
+        {paidHere ? t.paidHereBody : finishing ? t.busyFinishingBody : t.busyBody}
+      </p>
 
       {callOpen ? (
         <p
@@ -45,15 +50,15 @@ export function TableBusy({
         </p>
       ) : (
         <div className="mt-2 flex w-full flex-col gap-2">
-          {!finishing && (
+          {!finishing && !paidHere && (
             <Button block onClick={onJoin}>
               {t.busyJoin}
             </Button>
           )}
           <Button block variant="secondary" loading={calling} onClick={onCallStaff}>
-            {finishing ? t.busyCallFinishing : t.busyNewGuests}
+            {finishing || paidHere ? t.busyCallFinishing : t.busyNewGuests}
           </Button>
-          {finishing && (
+          {finishing && !paidHere && (
             <button
               type="button"
               onClick={onJoin}

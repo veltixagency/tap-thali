@@ -300,6 +300,7 @@ export function OrderView({
   onOrderMore,
   unlocking = false,
   movedToTable = null,
+  onCallStaff,
   onCancel,
   onAskCancel,
   onRequestBill,
@@ -319,6 +320,8 @@ export function OrderView({
   unlocking?: boolean;
   /** Staff moved this bill to another table. */
   movedToTable?: number | null;
+  /** After paying: "Want something more? Call staff". */
+  onCallStaff?: () => void;
   onCancel: (orderId: string) => void;
   /** Ask to cancel an accepted round (staff decide). */
   onAskCancel?: (orderId: string, note: string) => Promise<boolean>;
@@ -390,9 +393,16 @@ export function OrderView({
           <BillTotals bill={bill} />
         </div>
         <Rounds rounds={rounds.filter((r) => r.status === 'accepted')} />
-        <Button block variant="secondary" onClick={onAddMore}>
-          {t.orderAgain}
-        </Button>
+        {/* No "Order again" here: a paid guest must not start ordering into the next
+            guests' bill by mistake. If they want more, staff takes it. */}
+        {onCallStaff && (
+          <div className="guest-up flex flex-col items-center gap-2 rounded-3xl bg-surface-2 p-4 text-center">
+            <p className="text-[15px] font-semibold text-ink-2">{t.paidWantMore}</p>
+            <Button variant="secondary" onClick={onCallStaff}>
+              {t.callStaff}
+            </Button>
+          </div>
+        )}
       </div>
     );
   }

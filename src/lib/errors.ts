@@ -10,6 +10,7 @@ const MESSAGES: Record<string, string> = {
   QR_INVALID: 'This QR is not valid. Please ask staff.',
   RESTAURANT_PAUSED: 'Ordering is paused right now.',
   TABLE_CLOSED: 'Ordering is off at this table. Please ask staff.',
+  ALREADY_PAID_HERE: 'Your bill at this table is already paid. Please call staff to order more.',
   SHOP_CLOSED: 'The restaurant is not taking new orders right now.',
   TABLE_INACTIVE: 'This table is not in use.',
   DEVICE_BLOCKED: 'Ordering is not available from this phone.',
