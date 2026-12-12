@@ -3,7 +3,7 @@
  * by creating another object with the same keys.
  */
 export const en = {
-  appName: 'Table Order',
+  appName: 'Tap Thali',
   loading: 'Loading…',
   retry: 'Try again',
   close: 'Close',

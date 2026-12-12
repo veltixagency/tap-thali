@@ -60,7 +60,8 @@ export function LoginPage() {
     'md:h-[52px] md:rounded-xl md:border md:border-white/15 md:bg-transparent md:px-4 md:shadow-none ' +
     'focus-within:ring-2 focus-within:ring-[#11121D] md:focus-within:ring-[#FFB703]';
   const inputCls =
-    'min-w-0 flex-1 bg-transparent text-[15px] font-semibold text-[#11121D] outline-none placeholder:text-[#8A8F9C] ' +
+    // The box around the input shows the focus ring, so the input's own outline is turned off.
+    'min-w-0 flex-1 bg-transparent text-[15px] font-semibold text-[#11121D] outline-none focus:outline-none focus-visible:outline-none focus:shadow-none focus:ring-0 placeholder:text-[#8A8F9C] ' +
     'md:font-normal md:text-white md:placeholder:text-[#A9ADB8]';
   const labelCls = 'sr-only md:not-sr-only md:text-[13px] md:font-semibold md:text-[#C9CCD4]';
 
