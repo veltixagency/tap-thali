@@ -63,6 +63,17 @@ export const en = {
   passwordNeedsMix: 'Use both letters and numbers.',
   passwordMismatch: 'The two passwords do not match.',
   passwordChanged: 'Password changed',
+  loginWelcome: 'Welcome!',
+  loginContinue: 'Sign in to continue',
+  loginWelcomeBack: 'Welcome back',
+  loginForWho: 'For restaurant owners and staff',
+  loginHeroTitle: 'Owner login',
+  loginHeroLine: 'Every table. Every order.',
+  loginHeroLive: 'Live.',
+  loginChipOrders: 'Live orders',
+  loginChipCalls: 'Call waiter',
+  loginChipBills: 'Bills and UPI',
+  loginChipOffline: 'Works offline',
   sessionExpired: 'You were signed out after a long time without use. Please sign in again.',
 
   // owner navigation

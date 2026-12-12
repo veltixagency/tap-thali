@@ -2,12 +2,12 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useRef,
   useState,
   type ReactNode,
 } from 'react';
-import { t } from '../lib/strings';
 
 type ToastTone = 'success' | 'error' | 'info';
 interface ToastItem {
@@ -15,6 +15,8 @@ interface ToastItem {
   message: string;
   tone: ToastTone;
   action?: { label: string; onClick: () => void };
+  /** How many times the same message arrived in a row (shown as ×N). */
+  count: number;
 }
 interface ToastApi {
   show: (message: string, tone?: ToastTone, action?: ToastItem['action']) => void;
@@ -22,31 +24,43 @@ interface ToastApi {
 
 const ToastContext = createContext<ToastApi | null>(null);
 
-const TONE: Record<ToastTone, string> = {
-  success: 'bg-navy text-on-navy',
-  error: 'bg-danger text-white',
-  info: 'bg-navy text-on-navy',
-};
+/** Quick and quiet for normal saves; errors and undo stay long enough to act on. */
+const DURATION_MS = { quick: 2000, long: 6000 };
 
+/**
+ * One small pill at the bottom of the screen, one at a time.
+ * - The same message again (fast clicks) updates the pill and shows ×N, it never stacks.
+ * - Clicks pass through it, so buttons under it keep working.
+ * - It does not pause on hover; it hides on its own.
+ */
 export function ToastProvider({ children }: { children: ReactNode }) {
-  const [items, setItems] = useState<ToastItem[]>([]);
+  const [item, setItem] = useState<ToastItem | null>(null);
   const nextId = useRef(1);
+  const timer = useRef<number | undefined>(undefined);
 
-  const dismiss = useCallback(
-    (id: number) => setItems((list) => list.filter((x) => x.id !== id)),
-    [],
-  );
+  const dismiss = useCallback(() => {
+    window.clearTimeout(timer.current);
+    setItem(null);
+  }, []);
 
   const show = useCallback<ToastApi['show']>(
     (message, tone = 'success', action) => {
-      const id = nextId.current++;
-      setItems((list) => [...list.slice(-2), { id, message, tone, action }]);
-      window.setTimeout(() => dismiss(id), action ? 7000 : 4000);
+      window.clearTimeout(timer.current);
+      setItem((prev) => {
+        if (prev && !action && !prev.action && prev.message === message && prev.tone === tone)
+          return { ...prev, count: prev.count + 1 };
+        return { id: nextId.current++, message, tone, action, count: 1 };
+      });
+      const ms = action || tone === 'error' ? DURATION_MS.long : DURATION_MS.quick;
+      timer.current = window.setTimeout(() => setItem(null), ms);
     },
-    [dismiss],
+    [],
   );
 
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+
   const api = useMemo(() => ({ show }), [show]);
+  const isError = item?.tone === 'error';
 
   return (
     <ToastContext.Provider value={api}>
@@ -54,38 +68,59 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <div
         aria-live="polite"
         role="status"
-        className="pointer-events-none fixed inset-x-0 bottom-20 z-[60] flex flex-col items-center gap-2 px-4 sm:bottom-6"
+        className="pointer-events-none fixed inset-x-0 bottom-20 z-[60] flex justify-center px-4 sm:bottom-6"
       >
-        {items.map((item) => (
+        {item && (
           <div
             key={item.id}
-            className={`pointer-events-auto flex w-full max-w-md items-center justify-between gap-3 rounded-2xl px-4 py-3 shadow-card ${TONE[item.tone]}`}
+            className={`inline-flex max-w-[min(100%,26rem)] items-center gap-2.5 rounded-full py-1.5 pl-1.5 shadow-[0_8px_24px_rgba(17,18,29,0.18)] backdrop-blur-md ${
+              item.action ? 'pr-1.5' : 'pr-4'
+            } ${isError ? 'border border-[#F3C7C2] bg-white' : 'bg-[#151620]/[0.92]'}`}
           >
-            <span className="text-base font-medium">{item.message}</span>
-            <div className="flex shrink-0 items-center gap-1">
-              {item.action && (
-                <button
-                  type="button"
-                  className="min-h-11 rounded-lg px-3 font-bold underline"
-                  onClick={() => {
-                    item.action?.onClick();
-                    dismiss(item.id);
-                  }}
-                >
-                  {item.action.label}
-                </button>
+            <span
+              aria-hidden="true"
+              className={`grid size-[30px] flex-none place-items-center rounded-full ${
+                isError ? 'bg-[#D92D20]' : item.tone === 'info' ? 'bg-[#3B82F6]' : 'bg-[#16A34A]'
+              }`}
+            >
+              {isError ? (
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth="3" strokeLinecap="round">
+                  <path d="M12 7v6M12 17h.01" />
+                </svg>
+              ) : item.tone === 'info' ? (
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth="3" strokeLinecap="round">
+                  <path d="M12 11v6M12 7h.01" />
+                </svg>
+              ) : (
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M5 12.5l4.5 4.5L19 7.5" />
+                </svg>
               )}
+            </span>
+            <span className={`truncate text-sm font-bold ${isError ? 'text-[#A61B10]' : 'text-white'}`}>
+              {item.message}
+            </span>
+            {item.count > 1 && (
+              <span className="flex-none rounded-full bg-[#FFB21E] px-2 py-0.5 text-xs font-extrabold text-[#11121D]">
+                ×{item.count}
+              </span>
+            )}
+            {item.action && (
               <button
                 type="button"
-                aria-label={t.close}
-                className="h-11 w-11 rounded-lg text-xl"
-                onClick={() => dismiss(item.id)}
+                className={`pointer-events-auto min-h-9 flex-none rounded-full px-3.5 text-[13px] font-extrabold ${
+                  isError ? 'bg-[#FDE7E4] text-[#A61B10]' : 'bg-white/15 text-white hover:bg-white/25'
+                }`}
+                onClick={() => {
+                  item.action?.onClick();
+                  dismiss();
+                }}
               >
-                ×
+                {item.action.label}
               </button>
-            </div>
+            )}
           </div>
-        ))}
+        )}
       </div>
     </ToastContext.Provider>
   );
