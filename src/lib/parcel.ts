@@ -1,0 +1,144 @@
+import type { CustomerCategory } from './cart';
+import { customerDb, ensureCustomerLogin, must } from './customer';
+import { getSupabase } from './supabase';
+
+/* Parcel (takeaway) orders: one Parcel QR per restaurant, one bill per token. */
+
+export interface ParcelItem {
+  id: string;
+  name: string;
+  qty: number;
+  unit_price: number;
+  modifiers: { name: string; price: number; qty?: number }[];
+  line_total: number;
+}
+export interface ParcelRound {
+  id: string;
+  round_no: number;
+  status: 'pending' | 'accepted' | 'paid' | 'rejected' | 'expired' | 'cancelled';
+  note: string | null;
+  subtotal: number;
+  tax_total: number;
+  total: number;
+  reject_reason: string | null;
+  placed_at: string;
+  paid_at: string | null;
+  items: ParcelItem[];
+}
+export interface Parcel {
+  id: string;
+  token_no: number;
+  status: 'open' | 'ready' | 'handed' | 'closed';
+  customer_name: string | null;
+  paid_total: number;
+  /** accepted but not yet paid */
+  due: number;
+  created_at: string;
+  ready_at: string | null;
+  rounds: ParcelRound[];
+  upi: { upi_id: string; payee_name: string; amount: number; note: string } | null;
+}
+export interface ParcelInfo {
+  restaurant: {
+    name: string;
+    slug: string;
+    logo_url: string | null;
+    brand_color: string;
+    tax_percent: number;
+  };
+  ordering_status: 'open' | 'paused' | 'shop_closed';
+  menu: CustomerCategory[];
+  parcel: Parcel | null;
+  server_time: string;
+}
+
+/** What the guest should see / the owner should do next for this parcel. */
+export type ParcelStage = 'new' | 'pay' | 'preparing' | 'ready' | 'done';
+export function parcelStage(p: Parcel): ParcelStage {
+  if (p.status === 'handed' || p.status === 'closed') return 'done';
+  if (p.status === 'ready') return 'ready';
+  if (p.rounds.some((r) => r.status === 'pending')) return 'new';
+  if (p.rounds.some((r) => r.status === 'accepted')) return 'pay';
+  return 'preparing';
+}
+
+export const parcelUrl = (origin: string, token: string) =>
+  `${origin.replace(/\/+$/, '')}/p/${encodeURIComponent(token)}`;
+
+// ---------------- guest ----------------
+export async function fetchParcel(token: string): Promise<ParcelInfo> {
+  await ensureCustomerLogin();
+  return must(await customerDb().rpc('customer_get_parcel', { p_qr_token: token })) as ParcelInfo;
+}
+
+export async function placeParcelOrder(
+  token: string,
+  input: { items: unknown; idempotencyKey: string; name: string; note: string },
+): Promise<Parcel> {
+  await ensureCustomerLogin();
+  const r = must(
+    await customerDb().rpc('customer_parcel_order', {
+      p_qr_token: token,
+      p_items: input.items,
+      p_idempotency_key: input.idempotencyKey,
+      p_customer_name: input.name.trim() || null,
+      p_note: input.note.trim() || null,
+    }),
+  ) as { parcel: Parcel };
+  return r.parcel;
+}
+
+export async function cancelParcelRound(roundId: string): Promise<Parcel> {
+  await ensureCustomerLogin();
+  return must(
+    await customerDb().rpc('customer_cancel_parcel_round', { p_round_id: roundId }),
+  ) as Parcel;
+}
+
+// ---------------- owner ----------------
+const db = () => getSupabase();
+function ok<T>(res: { data: T | null; error: unknown }): T {
+  if (res.error) throw res.error;
+  return res.data as T;
+}
+
+export async function fetchLiveParcels(): Promise<{ has_qr: boolean; parcels: Parcel[] }> {
+  return ok(await db().rpc('owner_live_parcels')) as { has_qr: boolean; parcels: Parcel[] };
+}
+export async function getParcelQr(): Promise<string | null> {
+  const r = ok(await db().rpc('owner_get_parcel_qr')) as { qr_token: string | null } | null;
+  return r?.qr_token ?? null;
+}
+export async function makeParcelQr(regenerate: boolean): Promise<string> {
+  const r = ok(await db().rpc('owner_parcel_qr', { p_regenerate: regenerate })) as {
+    qr_token: string;
+  };
+  return r.qr_token;
+}
+export async function parcelDecide(roundId: string, accept: boolean, reason?: string) {
+  return ok(
+    await db().rpc('owner_parcel_decide', {
+      p_round_id: roundId,
+      p_accept: accept,
+      p_reason: reason ?? null,
+    }),
+  ) as Parcel;
+}
+export async function parcelPaid(
+  roundId: string,
+  tokenNo: number,
+  method: 'upi' | 'cash' | 'card',
+) {
+  return ok(
+    await db().rpc('owner_parcel_paid', {
+      p_round_id: roundId,
+      p_token_no: tokenNo,
+      p_method: method,
+    }),
+  ) as Parcel;
+}
+export async function parcelStatus(parcelId: string, status: 'ready' | 'handed' | 'closed') {
+  return ok(
+    await db().rpc('owner_parcel_status', { p_parcel_id: parcelId, p_status: status }),
+  ) as Parcel;
+}

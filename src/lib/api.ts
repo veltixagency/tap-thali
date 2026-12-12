@@ -352,6 +352,11 @@ export function resetOwnerPassword(
   return invoke('admin-reset-owner', { restaurantId });
 }
 
+/** Kitchen board: a table round was served (it leaves the Preparing column). */
+export async function markServed(orderId: string) {
+  return must(await db().rpc('owner_mark_served', { p_order_id: orderId }));
+}
+
 // ---------------- shop + table switches ----------------
 /** One tap: stop (false) or start (true) new orders for the whole shop. */
 export async function setAcceptingOrders(open: boolean) {

@@ -9,17 +9,70 @@ import { EmptyState, Spinner, ToastProvider } from './ui';
  * Owner and admin screens load only when needed, so the customer menu
  * (the page opened by every QR scan) stays small and fast on cheap phones.
  */
+/**
+ * After a new version is deployed, an old open page may ask for a file that no
+ * longer exists ("Failed to fetch dynamically imported module"). Then we reload
+ * once to get the new version. The 30-second guard stops a reload loop.
+ */
+const RELOAD_KEY = 'to.chunkReloadAt';
+function reloadOnceForNewVersion(): boolean {
+  try {
+    const last = Number(sessionStorage.getItem(RELOAD_KEY) ?? 0);
+    if (Date.now() - last < 30_000) return false;
+    sessionStorage.setItem(RELOAD_KEY, String(Date.now()));
+  } catch {
+    /* storage blocked: still try one reload */
+  }
+  window.location.reload();
+  return true;
+}
+
+async function loadFresh<M>(load: () => Promise<M>): Promise<M> {
+  try {
+    return await load();
+  } catch (err) {
+    if (reloadOnceForNewVersion()) return new Promise<M>(() => {}); // page is reloading
+    throw err;
+  }
+}
+
 function lazyNamed<M extends Record<string, unknown>, K extends keyof M>(
   load: () => Promise<M>,
   name: K,
 ) {
   return lazy(async () => ({
-    default: (await load())[name] as ComponentType<Record<string, unknown>>,
+    default: (await loadFresh(load))[name] as ComponentType<Record<string, unknown>>,
   }));
+}
+
+/** Shown instead of the raw "Unexpected Application Error" screen. */
+function AppError() {
+  return (
+    <main className="grid min-h-dvh place-items-center bg-[#F7F6F2] p-6 text-[#11121D]">
+      <div className="flex max-w-sm flex-col items-center gap-3 text-center">
+        <span
+          aria-hidden="true"
+          className="grid size-16 place-items-center rounded-full bg-[#FFB703] text-3xl"
+        >
+          ✨
+        </span>
+        <h1 className="m-0 text-2xl font-extrabold">{t.appUpdatedTitle}</h1>
+        <p className="m-0 text-[15px] text-[#5B6072]">{t.appUpdatedBody}</p>
+        <button
+          type="button"
+          onClick={() => window.location.reload()}
+          className="mt-2 h-12 rounded-full bg-[#11121D] px-8 text-[15px] font-extrabold text-white"
+        >
+          {t.reloadPage}
+        </button>
+      </div>
+    </main>
+  );
 }
 const owner = () => import('./owner/routes');
 const CustomerPage = lazyNamed(() => import('./customer/CustomerPage'), 'CustomerPage');
 const AdminPage = lazyNamed(() => import('./admin/AdminPage'), 'AdminPage');
+const ParcelPage = lazyNamed(() => import('./customer/ParcelPage'), 'ParcelPage');
 const LoginPage = lazyNamed(owner, 'LoginPage');
 const PasswordRoute = lazyNamed(owner, 'PasswordRoute');
 const OwnerLayout = lazyNamed(owner, 'OwnerLayout');
@@ -56,13 +109,21 @@ function NotFound() {
   );
 }
 
-const router = createBrowserRouter([
+const routes = [
   { path: '/', element: <Navigate to="/login" replace /> },
   {
     path: '/t/:qrToken',
     element: (
       <Load>
         <CustomerPage />
+      </Load>
+    ),
+  },
+  {
+    path: '/p/:qrToken',
+    element: (
+      <Load>
+        <ParcelPage />
       </Load>
     ),
   },
@@ -169,7 +230,10 @@ const router = createBrowserRouter([
       ]
     : []),
   { path: '*', element: <NotFound /> },
-]);
+];
+
+// Every page gets the friendly error screen (and a missing old file reloads once first).
+const router = createBrowserRouter(routes.map((r) => ({ ...r, errorElement: <AppError /> })));
 
 export default function App() {
   return (

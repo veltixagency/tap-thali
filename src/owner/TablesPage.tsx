@@ -23,6 +23,7 @@ import {
   IconRefresh,
 } from '../ui';
 import { useOwner } from './OwnerLayout';
+import { ParcelQrCard } from './ParcelQrCard';
 import { QrImage } from './qr';
 import { qrDataUrl } from './qr-utils';
 
@@ -90,6 +91,8 @@ export function TablesPage() {
           </Link>
         }
       />
+
+      {isOwner && <ParcelQrCard restaurantName={restaurant.name} slug={restaurant.slug} />}
 
       {isOwner && (
         <Card className="mb-4">

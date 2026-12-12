@@ -1,0 +1,434 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useParams } from 'react-router-dom';
+import {
+  addLine,
+  cartCount,
+  cartTotal,
+  lineKey,
+  setQty,
+  toOrderPayload,
+  type CartLine,
+  type CustomerMenuItem,
+} from '../lib/cart';
+import { upiLink } from '../lib/billing';
+import { errorCode, friendlyError } from '../lib/errors';
+import { formatRupees } from '../lib/format';
+import { newId, readJson, writeJson } from '../lib/net';
+import {
+  cancelParcelRound,
+  fetchParcel,
+  parcelStage,
+  placeParcelOrder,
+  type Parcel,
+  type ParcelInfo,
+} from '../lib/parcel';
+import { t } from '../lib/strings';
+import { Button, EmptyState, Skeleton } from '../ui';
+import { CartSheet } from './CartSheet';
+import { ItemSheet } from './ItemSheet';
+import { MenuList } from './MenuList';
+
+const PURPLE = '#6D4AFF';
+
+/** /p/:qrToken — the counter's Parcel QR. Every order here is its own bill with a token. */
+export function ParcelPage() {
+  const { qrToken = '' } = useParams();
+  const cartKey = `to.pcart.${qrToken}`;
+  const [info, setInfo] = useState<ParcelInfo | null>(null);
+  const [fatal, setFatal] = useState<'invalid' | 'error' | null>(null);
+  const [cart, setCart] = useState<CartLine[]>(() => readJson<CartLine[]>(cartKey) ?? []);
+  const [name, setName] = useState(() => readJson<string>('to.name') ?? '');
+  const [note, setNote] = useState('');
+  const [cartOpen, setCartOpen] = useState(false);
+  const [openItem, setOpenItem] = useState<CustomerMenuItem | null>(null);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [view, setView] = useState<'menu' | 'status'>('menu');
+  const sendingRef = useRef(false);
+  const lastStage = useRef<string | null>(null);
+
+  useEffect(() => writeJson(cartKey, cart.length ? cart : null), [cart, cartKey]);
+
+  const load = useCallback(async () => {
+    try {
+      const fresh = await fetchParcel(qrToken);
+      setInfo(fresh);
+      setFatal(null);
+      // the parcel just became ready: buzz the phone
+      const stage = fresh.parcel ? parcelStage(fresh.parcel) : null;
+      if (stage === 'ready' && lastStage.current && lastStage.current !== 'ready') {
+        navigator.vibrate?.([300, 120, 300, 120, 300]);
+      }
+      lastStage.current = stage;
+    } catch (e) {
+      setFatal(errorCode(e) === 'QR_INVALID' ? 'invalid' : 'error');
+    }
+  }, [qrToken]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const parcel = info?.parcel ?? null;
+  const live = parcel && parcel.status !== 'handed' && parcel.status !== 'closed';
+
+  // open on the status page while a parcel is going
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current && info) {
+      first.current = false;
+      if (live) setView('status');
+    }
+  }, [info, live]);
+
+  // poll: fast while the parcel is going, slow otherwise
+  useEffect(() => {
+    const id = window.setInterval(
+      () => document.visibilityState === 'visible' && void load(),
+      live ? 5000 : 30000,
+    );
+    return () => window.clearInterval(id);
+  }, [load, live]);
+
+  async function place() {
+    if (sendingRef.current || cart.length === 0) return;
+    sendingRef.current = true;
+    setSending(true);
+    setError(null);
+    writeJson('to.name', name.trim() || null);
+    try {
+      const p = await placeParcelOrder(qrToken, {
+        items: toOrderPayload(cart),
+        idempotencyKey: newId(),
+        name,
+        note,
+      });
+      setInfo((i) => (i ? { ...i, parcel: p } : i));
+      setCart([]);
+      setNote('');
+      setCartOpen(false);
+      setView('status');
+    } catch (e) {
+      setError(friendlyError(e));
+    } finally {
+      sendingRef.current = false;
+      setSending(false);
+    }
+  }
+
+  if (fatal === 'invalid')
+    return (
+      <Shell>
+        <EmptyState title={t.qrInvalidTitle} body={t.qrInvalidBody} />
+      </Shell>
+    );
+  if (!info)
+    return (
+      <Shell>
+        {fatal ? (
+          <EmptyState title={t.genericError} body={t.checkInternet} />
+        ) : (
+          <Skeleton className="h-40 w-full" />
+        )}
+      </Shell>
+    );
+  if (info.ordering_status === 'paused')
+    return (
+      <Shell>
+        <EmptyState title={t.pausedTitle} body={t.pausedBody} />
+      </Shell>
+    );
+
+  const canOrder =
+    info.ordering_status === 'open' && (!parcel || !live || parcelStage(parcel) === 'preparing');
+  const count = cartCount(cart);
+
+  return (
+    <Shell>
+      {/* header */}
+      <header
+        className="guest-up flex items-center gap-3 rounded-[1.75rem] p-4 text-white shadow-card"
+        style={{ background: PURPLE }}
+      >
+        <span className="grid h-12 w-12 place-items-center rounded-2xl bg-white/20 text-2xl">
+          🛍
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-extrabold uppercase tracking-[0.15em] opacity-80">
+            {t.parcelTitle}
+          </p>
+          <p className="truncate text-xl font-extrabold">{info.restaurant.name}</p>
+        </div>
+        {live && parcel && view === 'menu' && (
+          <button
+            type="button"
+            onClick={() => setView('status')}
+            className="rounded-2xl bg-white px-3 py-2 text-sm font-extrabold"
+            style={{ color: PURPLE }}
+          >
+            {t.parcelToken} {parcel.token_no}
+          </button>
+        )}
+      </header>
+
+      {info.ordering_status === 'shop_closed' && !live ? (
+        <div className="guest-up flex flex-col items-center gap-2 rounded-[1.75rem] bg-surface p-6 text-center shadow-card">
+          <span className="grid h-16 w-16 place-items-center rounded-full bg-[#fde8e8] text-3xl">
+            🌙
+          </span>
+          <p className="text-xl font-extrabold">{t.closedNowTitle}</p>
+          <p className="text-[15px] text-muted">{t.shopClosedBanner}</p>
+        </div>
+      ) : null}
+
+      {view === 'status' && parcel ? (
+        <ParcelStatus
+          parcel={parcel}
+          onMenu={() => setView('menu')}
+          onCancel={async (roundId) => {
+            try {
+              const p = await cancelParcelRound(roundId);
+              setInfo((i) => (i ? { ...i, parcel: p } : i));
+            } catch (e) {
+              setError(friendlyError(e));
+            }
+          }}
+          error={error}
+        />
+      ) : (
+        <>
+          {live && parcel && !canOrder && (
+            <button
+              type="button"
+              onClick={() => setView('status')}
+              className="rounded-2xl bg-[#eeebfd] p-3 text-left text-[15px] font-bold text-[#4b3fb0]"
+            >
+              {t.parcelFinishFirst} → {t.parcelToken} {parcel.token_no}
+            </button>
+          )}
+          <MenuList
+            menu={info.menu}
+            cart={cart}
+            canOrder={canOrder}
+            onOpenItem={setOpenItem}
+            onQuickAdd={(item) =>
+              setCart((c) =>
+                addLine(c, {
+                  key: lineKey(item.id, []),
+                  itemId: item.id,
+                  name: item.name,
+                  isVeg: item.is_veg,
+                  basePrice: item.price,
+                  qty: 1,
+                  options: [],
+                }),
+              )
+            }
+            onSetQty={(key, q) => setCart((c) => setQty(c, key, q))}
+          />
+        </>
+      )}
+
+      {view === 'menu' && count > 0 && canOrder && (
+        <div className="guest-up fixed inset-x-0 bottom-0 z-30 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <button
+            type="button"
+            onClick={() => setCartOpen(true)}
+            className="mx-auto flex min-h-16 w-full max-w-md items-center gap-3 rounded-[1.25rem] py-2 pl-2 pr-4 text-white shadow-[0_18px_40px_-12px_rgb(27_27_35/0.6)]"
+            style={{ background: '#1b1b23' }}
+          >
+            <span
+              className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl text-lg font-extrabold"
+              style={{ background: PURPLE }}
+            >
+              {count}
+            </span>
+            <span className="flex-1 text-left text-base font-extrabold">
+              {parcel && live ? t.parcelAddOnCart : t.parcelCart} · {formatRupees(cartTotal(cart))}
+            </span>
+            <span className="text-sm font-extrabold text-[#c9bcff]">{t.viewCart} →</span>
+          </button>
+        </div>
+      )}
+
+      {openItem && (
+        <ItemSheet
+          item={openItem}
+          onClose={() => setOpenItem(null)}
+          onAdd={(line) => {
+            setCart((c) => addLine(c, line));
+            setOpenItem(null);
+          }}
+        />
+      )}
+      {cartOpen && (
+        <CartSheet
+          lines={cart}
+          name={name}
+          note={note}
+          sending={sending}
+          error={error}
+          taxPercent={info.restaurant.tax_percent}
+          onName={setName}
+          onNote={setNote}
+          onSetQty={(key, q) => setCart((c) => setQty(c, key, q))}
+          onClose={() => setCartOpen(false)}
+          onPlace={() => void place()}
+        />
+      )}
+    </Shell>
+  );
+}
+
+function ParcelStatus({
+  parcel,
+  onMenu,
+  onCancel,
+  error,
+}: {
+  parcel: Parcel;
+  onMenu: () => void;
+  onCancel: (roundId: string) => void;
+  error: string | null;
+}) {
+  const stage = parcelStage(parcel);
+  const steps: { id: string; label: string }[] = [
+    { id: 'new', label: t.parcelStepOrdered },
+    { id: 'pay', label: t.parcelStepPay },
+    { id: 'preparing', label: t.parcelStepPreparing },
+    { id: 'ready', label: t.parcelStepReady },
+  ];
+  const at = Math.max(
+    0,
+    steps.findIndex((s) => s.id === (stage === 'done' ? 'ready' : stage)),
+  );
+  const pending = parcel.rounds.find((r) => r.status === 'pending');
+  const visible = parcel.rounds.filter((r) => ['pending', 'accepted', 'paid'].includes(r.status));
+  const lastRejected = [...parcel.rounds].reverse().find((r) => r.status === 'rejected');
+
+  if (stage === 'ready')
+    return (
+      <div className="guest-up flex flex-col items-center gap-2 rounded-[1.75rem] bg-[#f3fbf6] p-7 text-center shadow-card">
+        <span className="grid h-20 w-20 place-items-center rounded-full bg-[#1e7a44] text-4xl text-white">
+          ✓
+        </span>
+        <p className="text-sm font-extrabold uppercase tracking-wide text-[#1e7a44]">
+          {t.parcelReadyTitle}
+        </p>
+        <p className="text-7xl font-extrabold leading-none">{parcel.token_no}</p>
+        <p className="text-[15px] text-ink-2">{t.parcelReadyBody}</p>
+      </div>
+    );
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div
+        className="guest-up flex flex-col items-center gap-1 rounded-[1.75rem] p-6 text-center text-white shadow-card"
+        style={{ background: PURPLE }}
+      >
+        <span className="text-sm opacity-80">{t.parcelYourToken}</span>
+        <span className="text-7xl font-extrabold leading-none">{parcel.token_no}</span>
+        <span className="mt-2 rounded-full bg-white px-3 py-1 text-sm font-extrabold text-[#4b3fb0]">
+          {stage === 'new'
+            ? t.parcelWaitAccept
+            : stage === 'pay'
+              ? `${t.parcelPleasePay} ${formatRupees(parcel.due)}`
+              : t.parcelPreparing}
+        </span>
+      </div>
+
+      <ol className="grid grid-cols-4 gap-1 text-center text-xs font-extrabold">
+        {steps.map((s, i) => (
+          <li
+            key={s.id}
+            className={`rounded-xl px-1 py-2 ${i <= at ? 'bg-[#eeebfd] text-[#4b3fb0]' : 'bg-surface-2 text-muted'}`}
+          >
+            {i < at ? '✓ ' : ''}
+            {s.label}
+          </li>
+        ))}
+      </ol>
+
+      {lastRejected && stage !== 'pay' && (
+        <p className="rounded-2xl bg-danger-soft p-3 text-sm font-bold text-danger">
+          {t.parcelRejected}
+          {lastRejected.reject_reason ? `: ${lastRejected.reject_reason}` : ''}
+        </p>
+      )}
+      {error && (
+        <p role="alert" className="rounded-2xl bg-danger-soft p-3 text-sm font-bold text-danger">
+          {error}
+        </p>
+      )}
+
+      {stage === 'pay' && (
+        <div className="flex flex-col gap-2 rounded-3xl bg-surface p-4 shadow-card">
+          {parcel.upi && (
+            <a
+              href={upiLink(
+                parcel.upi.upi_id,
+                parcel.upi.payee_name,
+                parcel.upi.amount,
+                parcel.upi.note,
+              )}
+              className="inline-flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-[#1b1b23] text-[15px] font-extrabold text-white"
+            >
+              UPI · {t.payViaUpi} {formatRupees(parcel.due)}
+            </a>
+          )}
+          <p className="text-center text-sm text-muted">
+            {t.parcelShowToken} <b className="text-ink">{parcel.token_no}</b>
+          </p>
+        </div>
+      )}
+
+      <ul className="flex flex-col gap-2 rounded-3xl bg-surface p-4 shadow-card">
+        {visible.map((r) => (
+          <li key={r.id} className="text-[15px]">
+            <p className="mb-1 flex justify-between text-xs font-extrabold uppercase text-muted">
+              <span>{r.round_no > 1 ? `${t.parcelAddOn} ${r.round_no}` : t.parcelOrder}</span>
+              <span>
+                {r.status === 'paid'
+                  ? `✓ ${t.paid}`
+                  : r.status === 'accepted'
+                    ? t.parcelStepPay
+                    : t.parcelStepOrdered}
+              </span>
+            </p>
+            {r.items.map((i) => (
+              <p key={i.id} className="flex justify-between">
+                <span>
+                  {i.qty} × {i.name}
+                </span>
+                <span className="tabular-nums">{formatRupees(i.line_total)}</span>
+              </p>
+            ))}
+            <p className="mt-1 flex justify-between font-extrabold">
+              <span>{t.total}</span>
+              <span className="tabular-nums">{formatRupees(r.total)}</span>
+            </p>
+          </li>
+        ))}
+      </ul>
+
+      {pending && (
+        <Button variant="secondary" onClick={() => onCancel(pending.id)}>
+          {t.cancelOrder}
+        </Button>
+      )}
+      {stage === 'preparing' && (
+        <Button variant="secondary" onClick={onMenu}>
+          + {t.parcelAddMore}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function Shell({ children }: { children: React.ReactNode }) {
+  return (
+    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col gap-3 bg-bg px-3 pb-28 pt-3">
+      {children}
+    </main>
+  );
+}

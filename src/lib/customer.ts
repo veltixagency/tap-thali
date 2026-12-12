@@ -124,7 +124,7 @@ export function customerDb(): SupabaseClient {
   return client;
 }
 
-function must<T>(res: { data: T | null; error: unknown }): T {
+export function must<T>(res: { data: T | null; error: unknown }): T {
   if (res.error) throw res.error;
   return res.data as T;
 }

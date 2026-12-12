@@ -32,8 +32,9 @@ import {
   IconWallet,
   SkeletonList,
 } from '../ui';
-import { OrderInbox } from './OrderInbox';
+import { KitchenBoard } from './KitchenBoard';
 import { useShift } from './shift';
+import { fetchLiveParcels, type Parcel } from '../lib/parcel';
 import { ShopSwitchSheet } from './ShopSwitch';
 import { OrderPopup } from './OrderPopup';
 import { useOwner } from './OwnerLayout';
@@ -517,6 +518,8 @@ export function LivePage() {
   const [callLocal, setCallLocal] = useState<Map<string, 'accepted' | 'done'>>(new Map());
   const seenCalls = useRef<Set<string> | null>(null);
 
+  const [parcels, setParcels] = useState<Parcel[]>([]);
+  const [hasParcelQr, setHasParcelQr] = useState(true);
   const load = useCallback(async () => {
     try {
       const b = await fetchBoard(restaurant.id);
@@ -525,6 +528,13 @@ export function LivePage() {
     } catch {
       setLoadError(true); // keep showing the last saved board
     }
+    // parcel orders: separate list, never part of a table bill
+    fetchLiveParcels()
+      .then((r) => {
+        setParcels(r.parcels);
+        setHasParcelQr(r.has_qr);
+      })
+      .catch(() => undefined);
     if (isOwner) {
       const d = istDate();
       fetchAnalytics(d, d)
@@ -585,8 +595,19 @@ export function LivePage() {
     document.title = ids.size > 0 ? `(${ids.size}) ${t.newOrder} · ${t.appName}` : t.appName;
   }, [board, shiftOn]);
 
-  // While anything waits (order or cancel request), beep again every 30 seconds.
-  const waitingCount = queue.length + cancels.length;
+  // A NEW parcel order or add-on rings too.
+  const parcelPending = parcels.flatMap((p) => p.rounds.filter((r) => r.status === 'pending'));
+  const seenParcel = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    const ids = new Set(parcelPending.map((r) => r.id));
+    if (seenParcel.current && shiftOn && [...ids].some((id) => !seenParcel.current!.has(id))) {
+      playNewOrderSound();
+    }
+    seenParcel.current = ids;
+  }, [parcels, shiftOn]); // oxlint-disable-line react-hooks/exhaustive-deps
+
+  // While anything waits (order, cancel request, parcel), beep again every 30 seconds.
+  const waitingCount = queue.length + cancels.length + parcelPending.length;
   useEffect(() => {
     if (!shiftOn || waitingCount === 0) return;
     const id = window.setInterval(() => playNewOrderSound(), REPEAT_BEEP_MS);
@@ -721,7 +742,7 @@ export function LivePage() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {queue.length > 0 && (
+            {queue.length + parcelPending.length > 0 && (
               <button
                 type="button"
                 onClick={() =>
@@ -731,7 +752,8 @@ export function LivePage() {
                 }
                 className="inline-flex min-h-12 items-center gap-2 rounded-2xl bg-[#1b1b23] px-4 font-extrabold text-white shadow-card"
               >
-                <span data-testid="pending-count">{queue.length}</span> {t.pendingOrders}
+                <span data-testid="pending-count">{queue.length + parcelPending.length}</span>{' '}
+                {t.pendingOrders}
               </button>
             )}
             <button
@@ -809,18 +831,22 @@ export function LivePage() {
       )}
 
       {/* ---------- order inbox: every waiting order, oldest first ---------- */}
-      <OrderInbox
+      <KitchenBoard
         orders={queue}
         meta={new Map((board?.pending_meta ?? []).map((m) => [m.id, m]))}
         cancels={cancels}
+        kitchen={board?.kitchen ?? []}
+        parcels={parcels}
         now={now}
         soundOn={shiftOn}
         canDecideCancel={canDiscount}
+        canPay={isOwner || staff.can_mark_paid}
         onAccept={(o) => void decide(o, 'accept', {})}
         onReject={(o) => openOrder(o.id, true)}
         onDetails={(o) => openOrder(o.id)}
         onCancelAnswer={answerCancel}
         onStartShift={() => void startShift()}
+        onChanged={load}
       />
 
       {/* ---------- bills waiting at the counter ---------- */}
@@ -863,6 +889,22 @@ export function LivePage() {
             ))}
           </ul>
         </section>
+      )}
+
+      {/* no Parcel QR yet: one small nudge for the owner */}
+      {isOwner && !hasParcelQr && (
+        <Link
+          to="/owner/tables#parcel-qr"
+          className="mb-4 flex items-center justify-between gap-3 rounded-2xl border-2 border-dashed border-[#d9d4fb] bg-[#f7f5ff] p-3 text-[#4b3fb0]"
+        >
+          <span>
+            <span className="block font-extrabold">🛍 {t.parcelNoQrTitle}</span>
+            <span className="block text-sm text-ink-2">{t.parcelNoQrBody}</span>
+          </span>
+          <span className="shrink-0 rounded-xl bg-[#4b3fb0] px-3 py-2 text-sm font-extrabold text-white">
+            {t.parcelNoQrAction}
+          </span>
+        </Link>
       )}
 
       {/* ---------- guests calling staff ---------- */}

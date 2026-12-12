@@ -48,15 +48,15 @@ export function OrderInbox({
     <section
       aria-label={t.inboxTitle}
       data-testid="order-inbox"
-      className="mb-4 rounded-[1.75rem] border border-line/70 bg-surface p-3 shadow-card md:p-5"
+      className="mb-4 rounded-[1.75rem] border-2 border-[#ffe3a3] bg-[#fffcf5] p-3 md:p-4"
     >
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 text-lg font-extrabold md:text-xl">
           <span aria-hidden className="relative flex h-3 w-3">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#ffb21e] opacity-70" />
-            <span className="relative inline-flex h-3 w-3 rounded-full bg-[#ffb21e]" />
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-[4px] bg-[#ffb21e] opacity-70" />
+            <span className="relative inline-flex h-3 w-3 rounded-[4px] bg-[#ffb21e]" />
           </span>
-          {t.inboxTitle}
+          {t.tableLane}
           {orders.length > 0 && (
             <span className="rounded-full bg-[#1b1b23] px-2.5 py-0.5 text-sm text-white">
               {orders.length}
@@ -85,64 +85,23 @@ export function OrderInbox({
       )}
 
       {cancels.length > 0 && (
-        <ul className="mb-3 grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
+        <ul className="mb-3 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
           {cancels.map((c) => {
-            const total = c.items.reduce((s, i) => s + i.line_total, 0);
             return (
-              <li
+              <CancelCard
                 key={c.id}
-                data-testid={`cancel-${c.id}`}
-                className="rounded-3xl border-2 border-[#f2b8b5] bg-[#fff6f5] p-3.5"
-              >
-                <p className="text-xs font-extrabold uppercase tracking-wide text-danger">
-                  {t.cancelAskTitle}
-                </p>
-                <p className="mt-1 text-base font-extrabold">
-                  {t.table} {c.table_number}
-                  {c.table_label ? ` (${c.table_label})` : ''} · {t.round} {c.round_no}
-                </p>
-                <p className="mt-1 text-sm text-ink-2">
-                  {c.items.map((i) => `${i.qty} × ${i.name}`).join(', ')} ·{' '}
-                  <b className="tabular-nums">{formatRupees(total)}</b>
-                </p>
-                {c.note && (
-                  <p className="mt-1 text-sm">
-                    <b>{t.noteFromCustomer}:</b> {c.note}
-                  </p>
-                )}
-                <p className="mt-1 text-xs font-semibold text-muted">
-                  {waitedMinutes(c.requested_at, now)} {t.minutes} · {t.cancelAskHelp}
-                </p>
-                {canDecideCancel ? (
-                  <div className="mt-3 grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => onCancelAnswer(c, false)}
-                      className="min-h-12 rounded-2xl bg-surface font-extrabold shadow-sm"
-                    >
-                      {t.cancelKeep}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onCancelAnswer(c, true)}
-                      className="min-h-12 rounded-2xl bg-danger font-extrabold text-white"
-                    >
-                      {t.cancelAllow}
-                    </button>
-                  </div>
-                ) : (
-                  <p className="mt-3 rounded-2xl bg-surface p-2.5 text-sm font-bold">
-                    {t.cancelAskOwner}
-                  </p>
-                )}
-              </li>
+                c={c}
+                now={now}
+                canDecide={canDecideCancel}
+                onAnswer={(allow) => onCancelAnswer(c, allow)}
+              />
             );
           })}
         </ul>
       )}
 
       {orders.length > 0 && (
-        <ul className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
+        <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
           {orders.map((o, idx) => (
             <InboxCard
               key={o.id}
@@ -161,7 +120,7 @@ export function OrderInbox({
   );
 }
 
-function InboxCard({
+export function InboxCard({
   order: o,
   info,
   rank,
@@ -181,109 +140,170 @@ function InboxCard({
   const mins = waitedMinutes(o.placed_at, now);
   const late = mins >= LATE_AFTER_MIN;
   const total = o.items.reduce((s, i) => s + i.line_total, 0);
-  const shown = o.items.slice(0, 4);
+  const shown = o.items.slice(0, 3);
   const more = o.items.length - shown.length;
 
   return (
     <li
       data-testid={`inbox-${o.id}`}
       data-late={late ? 'yes' : 'no'}
-      className={`inbox-card flex flex-col rounded-3xl border-2 p-3.5 ${
-        late ? 'inbox-late border-danger bg-[#fff6f5]' : 'inbox-new border-[#ffb21e] bg-surface'
+      className={`inbox-card relative flex flex-col gap-2 overflow-hidden rounded-[1.1rem] py-3 pl-[1.1rem] pr-3 ${
+        late ? 'inbox-late bg-[#fff6f5]' : 'inbox-new bg-surface'
       }`}
     >
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex items-center gap-2.5">
-          <span
-            className={`grid h-11 w-11 shrink-0 place-items-center rounded-2xl text-lg font-extrabold ${
-              late ? 'bg-danger text-white' : 'bg-primary-soft text-accent-text'
-            }`}
-          >
-            {o.table_number}
-          </span>
-          <span>
-            <span className="block text-base font-extrabold leading-tight">
-              {t.table} {o.table_number}
-              {o.table_label ? ` (${o.table_label})` : ''}
-            </span>
-            <span className="block text-xs font-bold text-muted">
-              #{rank} · {t.round} {o.round_no}
-              {info ? ` · ${t.guestLabel} ${info.guest_no}` : ''}
-            </span>
-          </span>
+      <span
+        aria-hidden
+        className={`absolute inset-y-0 left-0 w-1.5 ${late ? 'bg-danger' : 'bg-[#ffb21e]'}`}
+      />
+      <div className="flex items-center gap-2.5">
+        <span
+          className={`grid h-10 min-w-11 place-items-center rounded-xl px-1.5 text-[17px] font-extrabold ${
+            late ? 'bg-danger text-white' : 'bg-[#ffb21e] text-[#1b1b23]'
+          }`}
+        >
+          T{o.table_number}
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[15px] font-extrabold leading-tight">
+            {t.table} {o.table_number}
+            {o.table_label ? ` · ${o.table_label}` : ''}
+          </p>
+          <p className="truncate text-xs font-bold text-muted">
+            #{rank} · {t.round} {o.round_no}
+            {info ? ` · ${t.guestLabel} ${info.guest_no}` : ''}
+            {o.customer_name ? ` · ${o.customer_name}` : ''}
+          </p>
         </div>
         <span
-          className={`rounded-full px-2.5 py-1 text-xs font-extrabold tabular-nums ${
+          className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-extrabold tabular-nums ${
             late ? 'bg-danger text-white' : 'bg-surface-2 text-ink'
           }`}
         >
-          {mins < 1 ? t.justNow : `${mins} ${t.minutes}`}
+          {mins < 1 ? t.justNow : `${mins}m`}
         </span>
       </div>
 
-      <ul className="mt-2.5 flex-1 text-sm">
-        {shown.map((i) => (
-          <li key={i.id} className="flex justify-between gap-2 py-0.5">
-            <span className="min-w-0 truncate">
-              <b>{i.qty} ×</b> {i.name}
-              {i.modifiers.length > 0 && (
-                <span className="text-muted"> + {i.modifiers.map((m) => m.name).join(', ')}</span>
-              )}
+      <button
+        type="button"
+        onClick={onDetails}
+        className="text-left text-[13.5px] leading-snug text-ink-2 hover:text-ink"
+        aria-label={`${t.inboxDetails}: ${t.table} ${o.table_number}`}
+      >
+        <span className="line-clamp-2">
+          {shown
+            .map(
+              (i) =>
+                `${i.qty}× ${i.name}${i.modifiers.length ? ` (${i.modifiers.map((m) => m.name).join(', ')})` : ''}`,
+            )
+            .join(', ')}
+          {more > 0 && (
+            <span className="text-muted">
+              {' '}
+              +{more} {t.moreItems}
             </span>
-          </li>
-        ))}
-        {more > 0 && (
-          <li className="text-xs font-bold text-muted">
-            + {more} {t.moreItems}
-          </li>
-        )}
-      </ul>
+          )}
+        </span>
+        {o.note && <span className="mt-0.5 block truncate text-xs text-muted">“{o.note}”</span>}
+      </button>
 
-      {o.note && (
-        <p className="mt-1 truncate text-sm">
-          <b>{t.noteFromCustomer}:</b> {o.note}
-        </p>
-      )}
-      {info?.new_phone && (
-        <p className="mt-1.5 rounded-xl bg-[#fff3d6] px-2.5 py-1.5 text-xs font-extrabold text-[#8a5a00]">
-          📱 {t.newPhoneBadge} · {t.newPhoneHelp}
-        </p>
-      )}
-      {o.geo_status === 'far' && (
-        <p className="mt-1.5 rounded-xl bg-[#fde8e8] px-2.5 py-1.5 text-xs font-extrabold text-[#a3251d]">
-          ⚠ {t.locationFar}
-          {o.geo_distance_m !== null ? ` · ${(o.geo_distance_m / 1000).toFixed(1)} km` : ''} ·{' '}
-          {t.farCheck}
-        </p>
+      {(info?.new_phone || o.geo_status === 'far') && (
+        <div className="flex flex-wrap gap-1.5">
+          {info?.new_phone && (
+            <span
+              title={t.newPhoneHelp}
+              className="rounded-full bg-[#fff3d6] px-2 py-0.5 text-[11.5px] font-extrabold text-[#8a5a00]"
+            >
+              📱 {t.newPhoneBadge}
+            </span>
+          )}
+          {o.geo_status === 'far' && (
+            <span className="rounded-full bg-[#fde8e8] px-2 py-0.5 text-[11.5px] font-extrabold text-[#a3251d]">
+              📍 {t.locationFar}
+              {o.geo_distance_m !== null ? ` ${(o.geo_distance_m / 1000).toFixed(1)} km` : ''}
+            </span>
+          )}
+        </div>
       )}
 
-      <div className="mt-2.5 flex items-center justify-between">
-        <button
-          type="button"
-          onClick={onDetails}
-          className="min-h-10 rounded-xl px-1 text-sm font-bold text-accent-text underline underline-offset-4"
-        >
-          {t.inboxDetails}
-        </button>
-        <span className="text-base font-extrabold tabular-nums">{formatRupees(total)}</span>
-      </div>
-
-      <div className="mt-2 grid grid-cols-[1fr_1.6fr] gap-2">
+      <div className="flex gap-2">
         <button
           type="button"
           onClick={onReject}
-          className="min-h-12 rounded-2xl bg-surface-2 font-extrabold"
+          aria-label={`${t.reject}: ${t.table} ${o.table_number}`}
+          className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-surface-2 text-lg font-extrabold text-muted hover:text-danger"
         >
-          {t.reject}
+          ✕
         </button>
         <button
           type="button"
           onClick={onAccept}
-          className="min-h-12 rounded-2xl bg-[#1e7a44] font-extrabold text-white shadow-sm"
+          className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#1e7a44] text-[14px] font-extrabold text-white shadow-sm"
         >
-          ✓ {t.accept}
+          ✓ {t.accept} · <span className="tabular-nums">{formatRupees(total)}</span>
         </button>
       </div>
+    </li>
+  );
+}
+
+/** Guest asks to cancel an accepted round: Keep / Allow cancel. */
+export function CancelCard({
+  c,
+  now,
+  canDecide,
+  onAnswer,
+}: {
+  c: CancelRequest;
+  now: number;
+  canDecide: boolean;
+  onAnswer: (allow: boolean) => void;
+}) {
+  const total = c.items.reduce((s, i) => s + i.line_total, 0);
+  return (
+    <li
+      data-testid={`cancel-${c.id}`}
+      className="relative flex flex-col gap-2 overflow-hidden rounded-[1.1rem] bg-[#fff6f5] py-3 pl-[1.1rem] pr-3 shadow-card"
+    >
+      <span aria-hidden className="absolute inset-y-0 left-0 w-1.5 bg-danger" />
+      <div className="flex items-center gap-2.5">
+        <span className="grid h-10 min-w-11 place-items-center rounded-xl bg-[#fde8e8] px-1.5 text-[17px] font-extrabold text-[#a3251d]">
+          T{c.table_number}
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[15px] font-extrabold leading-tight text-[#a3251d]">
+            {t.cancelAskTitle}
+          </p>
+          <p className="truncate text-xs font-bold text-muted">
+            {t.table} {c.table_number} · {t.round} {c.round_no} ·{' '}
+            {waitedMinutes(c.requested_at, now)}m
+          </p>
+        </div>
+      </div>
+      <p className="line-clamp-2 text-[13.5px] leading-snug text-ink-2">
+        {c.items.map((i) => `${i.qty}× ${i.name}`).join(', ')} ·{' '}
+        <b className="tabular-nums">{formatRupees(total)}</b>
+        {c.note ? ` · “${c.note}”` : ''}
+      </p>
+      {canDecide ? (
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => onAnswer(false)}
+            className="min-h-11 rounded-xl bg-surface font-extrabold shadow-sm"
+          >
+            {t.cancelKeep}
+          </button>
+          <button
+            type="button"
+            onClick={() => onAnswer(true)}
+            className="min-h-11 rounded-xl bg-danger font-extrabold text-white"
+          >
+            {t.cancelAllow}
+          </button>
+        </div>
+      ) : (
+        <p className="rounded-xl bg-surface p-2 text-sm font-bold">{t.cancelAskOwner}</p>
+      )}
     </li>
   );
 }

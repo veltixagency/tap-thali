@@ -307,3 +307,11 @@ body {
 /* horizontal pill rows (settings menu on phones) */
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
+
+/* parcel cards glow purple until someone acts */
+@keyframes parcel-glow {
+  0%, 100% { box-shadow: 0 0 0 0 rgb(109 74 255 / 0.4), 0 6px 18px -8px rgb(27 27 35 / 0.18); }
+  50% { box-shadow: 0 0 0 7px rgb(109 74 255 / 0), 0 6px 18px -8px rgb(27 27 35 / 0.18); }
+}
+.parcel-new { animation: parcel-glow 1.8s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .parcel-new { animation: none; } }

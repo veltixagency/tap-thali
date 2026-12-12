@@ -20,6 +20,7 @@ import {
   type LiveBoard,
 } from '../lib/live';
 import { readJson, writeJson } from '../lib/net';
+import { fetchLiveParcels, type Parcel } from '../lib/parcel';
 import { enablePush } from '../lib/push';
 import { t } from '../lib/strings';
 
@@ -130,6 +131,7 @@ function AwayWatcher({ restaurantId, shiftOn }: { restaurantId: string; shiftOn:
   const location = useLocation();
   const away = location.pathname !== '/owner' && location.pathname !== '/owner/';
   const [board, setBoard] = useState<LiveBoard | null>(null);
+  const [parcels, setParcels] = useState<Parcel[]>([]);
   const seen = useRef<{ orders: Set<string>; cancels: Set<string>; calls: Set<string> } | null>(
     null,
   );
@@ -141,10 +143,14 @@ function AwayWatcher({ restaurantId, shiftOn }: { restaurantId: string; shiftOn:
       return;
     }
     let alive = true;
-    const load = () =>
+    const load = () => {
       void fetchBoard(restaurantId)
         .then((b) => alive && setBoard(b))
         .catch(() => undefined);
+      void fetchLiveParcels()
+        .then((r) => alive && setParcels(r.parcels))
+        .catch(() => undefined);
+    };
     load();
     const stop = listenToRestaurant(restaurantId, load);
     const poll = window.setInterval(load, 20_000);
@@ -156,7 +162,13 @@ function AwayWatcher({ restaurantId, shiftOn }: { restaurantId: string; shiftOn:
   }, [away, restaurantId]);
 
   const orders = board?.pending ?? [];
-  const cancels = board?.cancel_requests ?? [];
+  const cancels = [
+    ...(board?.cancel_requests ?? []).map((c) => ({ id: c.id })),
+    // parcel orders / add-ons waiting for an answer ring like new orders
+    ...parcels
+      .flatMap((p) => p.rounds.filter((r) => r.status === 'pending'))
+      .map((r) => ({ id: r.id })),
+  ];
   const calls = (board?.calls ?? []).filter((c) => c.status === 'open');
 
   // ring once for anything NEW

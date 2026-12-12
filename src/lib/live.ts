@@ -69,12 +69,32 @@ export interface LiveBoard {
   cancel_requests?: CancelRequest[];
   /** Bills moved to the counter: the table is free, the bill still needs paying. */
   counter_bills?: CounterBill[];
+  /** Kitchen board: accepted table rounds not served yet. */
+  kitchen?: KitchenRound[];
   /** false = owner closed the shop for new orders. */
   accepting_orders?: boolean;
   /** Which phone sent each waiting order (Guest 1, 2…) and if it is new on that bill. */
   pending_meta?: { id: string; guest_no: number; new_phone: boolean }[];
   /** Ids of tables where ordering is switched off. */
   off_tables?: string[];
+}
+
+export interface KitchenRound {
+  id: string; // order id
+  session_id: string;
+  round_no: number;
+  table_number: number;
+  table_label: string | null;
+  customer_name: string | null;
+  note: string | null;
+  decided_at: string;
+  items: {
+    id: string;
+    name: string;
+    qty: number;
+    modifiers: { name: string }[];
+    line_total: number;
+  }[];
 }
 
 export interface CounterBill {
