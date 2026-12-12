@@ -365,6 +365,11 @@ export async function setAcceptingOrders(open: boolean) {
   return must(await db().rpc('owner_set_accepting', { p_open: open }));
 }
 
+/** One tap: stop (false) or start (true) new PARCEL QR orders. Tables are not touched. */
+export async function setParcelAccepting(open: boolean) {
+  return must(await db().rpc('owner_set_parcel_accepting', { p_open: open }));
+}
+
 /** Switch ordering off/on for some tables, or for all tables when ids is null. */
 export async function setTablesOrdering(ids: string[] | null, off: boolean) {
   return must(await db().rpc('owner_set_tables_ordering', { p_table_ids: ids, p_off: off }));

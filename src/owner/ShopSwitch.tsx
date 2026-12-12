@@ -6,24 +6,34 @@ import { t } from '../lib/strings';
 import { Button, Modal, useToast } from '../ui';
 
 /**
- * Shop switch + table switches, opened from the Live page.
- * - Shop: one tap stops (or starts) ALL new orders. Running bills can still be paid.
+ * Ordering switches, opened from the Live page.
+ * - Table orders: one tap stops (or starts) new orders from every table QR.
+ * - Parcel orders: one tap stops (or starts) new orders from the Parcel QR.
+ *   The two are separate. Running bills / parcels can still be paid and finished.
  * - Tables: tap tables to switch ordering off/on, or "Close all" / "Open all".
  */
 export function ShopSwitchSheet({
   open,
   accepting,
+  parcelAccepting,
+  hasParcelQr,
   tables,
   offTables,
   onClose,
   onChanged,
+  onParcelChanged,
 }: {
   open: boolean;
+  /** Table QR ordering on? */
   accepting: boolean;
+  /** Parcel QR ordering on? */
+  parcelAccepting: boolean;
+  hasParcelQr: boolean;
   tables: LiveTable[];
   offTables: string[];
   onClose: () => void;
   onChanged: () => Promise<void> | void;
+  onParcelChanged: (open: boolean) => void;
 }) {
   const toast = useToast();
   const [busy, setBusy] = useState<string | null>(null);
@@ -46,52 +56,53 @@ export function ShopSwitchSheet({
   return (
     <Modal open={open} sheet onClose={onClose} title={t.switchTitle}>
       <div className="flex flex-col gap-4">
-        {/* ---------- whole shop ---------- */}
-        <div
-          className={`flex flex-col gap-3 rounded-3xl p-4 ${
-            accepting ? 'bg-[#e3f4ea]' : 'bg-[#fde8e8]'
-          }`}
-        >
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <p className="text-xs font-extrabold uppercase tracking-wide text-ink-2">
-                {t.shopSection}
-              </p>
-              <p
-                className={`text-xl font-extrabold ${accepting ? 'text-[#1e7a44]' : 'text-[#a3251d]'}`}
-              >
-                {accepting ? t.shopOpenNow : t.shopClosedNow}
-              </p>
-              <p className="mt-0.5 text-sm text-ink-2">
-                {accepting ? t.shopOpenHelp : t.shopClosedHelp}
-              </p>
-            </div>
-            <span
-              aria-hidden
-              className={`mt-1 h-3.5 w-3.5 shrink-0 rounded-full ${
-                accepting ? 'animate-pulse bg-[#1e7a44]' : 'bg-[#a3251d]'
-              }`}
-            />
-          </div>
-          {!accepting || running === 0 ? null : (
-            <p className="rounded-2xl bg-white/70 p-2.5 text-sm font-semibold">
-              {running} {t.shopRunningBills}
-            </p>
-          )}
-          <Button
-            block
-            variant={accepting ? 'danger' : 'primary'}
-            loading={busy === 'shop'}
-            onClick={() =>
+        {/* ---------- table orders + parcel orders: one tap each ---------- */}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <LaneCard
+            testId="lane-tables"
+            icon="🍽"
+            title={t.laneTables}
+            on={accepting}
+            help={accepting ? t.laneTablesOnHelp : t.laneTablesOffHelp}
+            extra={accepting && running > 0 ? `${running} ${t.shopRunningBills}` : null}
+            action={accepting ? t.closeTables : t.openTables}
+            busy={busy === 'tables'}
+            disabled={busy !== null}
+            onTap={() =>
               void run(
-                'shop',
+                'tables',
                 () => api.setAcceptingOrders(!accepting),
-                accepting ? t.shopClosedToast : t.shopOpenedToast,
+                accepting ? t.tablesClosedToast : t.tablesOpenedToast,
               )
             }
-          >
-            {accepting ? t.closeShop : t.openShop}
-          </Button>
+          />
+          <LaneCard
+            testId="lane-parcel"
+            icon="🛍"
+            title={t.laneParcel}
+            on={parcelAccepting}
+            help={
+              !hasParcelQr
+                ? t.laneParcelNoQr
+                : parcelAccepting
+                  ? t.laneParcelOnHelp
+                  : t.laneParcelOffHelp
+            }
+            extra={null}
+            action={parcelAccepting ? t.closeParcel : t.openParcel}
+            busy={busy === 'parcel'}
+            disabled={busy !== null}
+            onTap={() =>
+              void run(
+                'parcel',
+                async () => {
+                  await api.setParcelAccepting(!parcelAccepting);
+                  onParcelChanged(!parcelAccepting);
+                },
+                parcelAccepting ? t.parcelClosedToast : t.parcelOpenedToast,
+              )
+            }
+          />
         </div>
 
         {/* ---------- tables ---------- */}
@@ -156,5 +167,66 @@ export function ShopSwitchSheet({
         </div>
       </div>
     </Modal>
+  );
+}
+
+/** One ordering lane (tables or parcel): status + a single big button. */
+function LaneCard({
+  testId,
+  icon,
+  title,
+  on,
+  help,
+  extra,
+  action,
+  busy,
+  disabled,
+  onTap,
+}: {
+  testId: string;
+  icon: string;
+  title: string;
+  on: boolean;
+  help: string;
+  extra: string | null;
+  action: string;
+  busy: boolean;
+  disabled: boolean;
+  onTap: () => void;
+}) {
+  return (
+    <div
+      data-testid={testId}
+      className={`flex flex-col gap-3 rounded-3xl p-4 ${on ? 'bg-[#e3f4ea]' : 'bg-[#fde8e8]'}`}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-xs font-extrabold uppercase tracking-wide text-ink-2">
+            <span aria-hidden>{icon}</span> {title}
+          </p>
+          <p className={`text-lg font-extrabold ${on ? 'text-[#1e7a44]' : 'text-[#a3251d]'}`}>
+            {on ? t.laneOn : t.laneOff}
+          </p>
+          <p className="mt-0.5 text-sm text-ink-2">{help}</p>
+        </div>
+        <span
+          aria-hidden
+          className={`mt-1 h-3.5 w-3.5 shrink-0 rounded-full ${
+            on ? 'animate-pulse bg-[#1e7a44]' : 'bg-[#a3251d]'
+          }`}
+        />
+      </div>
+      {extra && <p className="rounded-2xl bg-white/70 p-2.5 text-sm font-semibold">{extra}</p>}
+      <Button
+        block
+        variant={on ? 'danger' : 'primary'}
+        loading={busy}
+        disabled={disabled}
+        onClick={onTap}
+        aria-pressed={on}
+      >
+        {action}
+      </Button>
+    </div>
   );
 }

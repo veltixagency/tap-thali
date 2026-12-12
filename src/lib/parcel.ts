@@ -146,8 +146,14 @@ function ok<T>(res: { data: T | null; error: unknown }): T {
   return res.data as T;
 }
 
-export async function fetchLiveParcels(): Promise<{ has_qr: boolean; parcels: Parcel[] }> {
-  return ok(await db().rpc('owner_live_parcels')) as { has_qr: boolean; parcels: Parcel[] };
+export interface LiveParcels {
+  has_qr: boolean;
+  /** Parcel QR ordering switch (older servers: missing = on). */
+  accepting?: boolean;
+  parcels: Parcel[];
+}
+export async function fetchLiveParcels(): Promise<LiveParcels> {
+  return ok(await db().rpc('owner_live_parcels')) as LiveParcels;
 }
 export async function getParcelQr(): Promise<string | null> {
   const r = ok(await db().rpc('owner_get_parcel_qr')) as { qr_token: string | null } | null;
