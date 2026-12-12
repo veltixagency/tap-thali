@@ -206,6 +206,11 @@ body {
   outline-offset: 2px;
   border-radius: 8px;
 }
+/* For inputs inside a box that already shows its own focus ring (login page). */
+.no-focus-ring:focus,
+.no-focus-ring:focus-visible {
+  outline: none;
+}
 
 /* ---------- guest menu motion (all short; off for reduced motion below) ---------- */
 @keyframes guest-up {

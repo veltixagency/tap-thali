@@ -107,6 +107,21 @@ export function listenToRestaurant(restaurantId: string, onChange: () => void): 
   };
 }
 
+/**
+ * Fires when the platform admin suspends/activates this restaurant or changes its plan date.
+ * Separate topic ("status:<id>") so it never clashes with the live-board channel.
+ */
+export function listenToRestaurantStatus(restaurantId: string, onChange: () => void): () => void {
+  const client = db();
+  const channel = client
+    .channel(`status:${restaurantId}`, { config: { private: true } })
+    .on('broadcast', { event: 'status' }, () => onChange())
+    .subscribe();
+  return () => {
+    void client.removeChannel(channel);
+  };
+}
+
 /** Sends one outbox action to the database with its client_action_id. */
 export const sendOutboxAction: OutboxSender = async (a: OutboxAction) => {
   // every kind maps to the database function owner_<kind>, which accepts p_client_action_id

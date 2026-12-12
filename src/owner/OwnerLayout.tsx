@@ -1,6 +1,7 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { fetchRestaurant } from '../lib/api';
+import { listenToRestaurantStatus } from '../lib/live';
 import { isNetworkError, readJson, useOnline, writeJson } from '../lib/net';
 import { useAuth } from '../lib/auth';
 import { t } from '../lib/strings';
@@ -171,6 +172,35 @@ function OwnerShell() {
     document.documentElement.classList.add('theme-owner');
     return () => document.documentElement.classList.remove('theme-owner');
   }, []);
+
+  // Suspend / activate from the admin panel shows here within a second or two.
+  // Backup checks (every minute, and when the tab is opened again) cover a missed signal.
+  const setDataRef = useRef(setData);
+  useEffect(() => {
+    setDataRef.current = setData;
+  });
+  useEffect(() => {
+    let alive = true;
+    const refresh = () => {
+      loadRestaurant(restaurantId)
+        .then((r) => {
+          if (alive) setDataRef.current(r);
+        })
+        .catch(() => undefined);
+    };
+    const stop = listenToRestaurantStatus(restaurantId, refresh);
+    const timer = window.setInterval(refresh, 60_000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') refresh();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      alive = false;
+      stop();
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [restaurantId]);
 
   const setDark = (v: boolean) => {
     setDarkState(v);
