@@ -352,6 +352,17 @@ export function resetOwnerPassword(
   return invoke('admin-reset-owner', { restaurantId });
 }
 
+// ---------------- shop + table switches ----------------
+/** One tap: stop (false) or start (true) new orders for the whole shop. */
+export async function setAcceptingOrders(open: boolean) {
+  return must(await db().rpc('owner_set_accepting', { p_open: open }));
+}
+
+/** Switch ordering off/on for some tables, or for all tables when ids is null. */
+export async function setTablesOrdering(ids: string[] | null, off: boolean) {
+  return must(await db().rpc('owner_set_tables_ordering', { p_table_ids: ids, p_off: off }));
+}
+
 // ---------------- blocked phones ----------------
 export interface BlockedPhone {
   device_user_id: string;

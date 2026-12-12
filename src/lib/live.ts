@@ -69,6 +69,10 @@ export interface LiveBoard {
   cancel_requests?: CancelRequest[];
   /** Bills moved to the counter: the table is free, the bill still needs paying. */
   counter_bills?: CounterBill[];
+  /** false = owner closed the shop for new orders. */
+  accepting_orders?: boolean;
+  /** Ids of tables where ordering is switched off. */
+  off_tables?: string[];
 }
 
 export interface CounterBill {

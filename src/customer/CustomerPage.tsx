@@ -486,6 +486,14 @@ export function CustomerPage() {
         />
       ) : (
         <>
+          {info.ordering_status === 'shop_closed' && (
+            <p
+              role="status"
+              className="rounded-2xl bg-warning-soft p-3 text-base font-bold text-warning"
+            >
+              {t.shopClosedBanner}
+            </p>
+          )}
           {info.ordering_status === 'table_closed' && (
             <p role="status" className="rounded-2xl bg-info-soft p-3 text-base font-bold text-info">
               {t.tableClosedBanner}

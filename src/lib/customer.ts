@@ -17,7 +17,7 @@ export interface TableInfo {
     tax_percent: number;
   };
   table: { number: number; label: string | null };
-  ordering_status: 'open' | 'paused' | 'table_closed';
+  ordering_status: 'open' | 'paused' | 'table_closed' | 'shop_closed';
   has_active_session: boolean;
   my_device_in_session: boolean;
   owner_online: boolean;

@@ -37,6 +37,7 @@ import {
   SkeletonList,
 } from '../ui';
 import { OrderInbox } from './OrderInbox';
+import { ShopSwitchSheet } from './ShopSwitch';
 import { OrderPopup } from './OrderPopup';
 import { useOwner } from './OwnerLayout';
 import { LIVE_CHANGED_EVENT, SYNCED_EVENT, useOutboxItems } from './useSync';
@@ -507,6 +508,7 @@ export function LivePage() {
   } | null>(null);
   // Live clock so waiting timers and the red "late" state update on their own
   const [now, setNow] = useState(() => Date.now());
+  const [switchOpen, setSwitchOpen] = useState(false);
   useEffect(() => {
     const id = window.setInterval(() => setNow(Date.now()), 10_000);
     return () => window.clearInterval(id);
@@ -710,6 +712,8 @@ export function LivePage() {
   );
 
   const tables = board?.tables ?? [];
+  const accepting = board?.accepting_orders ?? true;
+  const offTables = board?.off_tables ?? [];
   const busy = tables.filter((x) => x.session).length;
   const billsAsked = tables.filter((x) => x.session?.status === 'bill_requested').length;
   const running = tables.reduce((sum, x) => sum + (x.session?.grand_total ?? 0), 0);
@@ -744,6 +748,25 @@ export function LivePage() {
                 <span data-testid="pending-count">{queue.length}</span> {t.pendingOrders}
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => setSwitchOpen(true)}
+              data-testid="shop-switch"
+              className={`inline-flex min-h-12 items-center gap-2 rounded-2xl px-4 text-sm font-extrabold shadow-card ${
+                accepting ? 'bg-white text-[#1e7a44]' : 'bg-[#a3251d] text-white'
+              }`}
+            >
+              <span
+                aria-hidden
+                className={`h-2.5 w-2.5 rounded-full ${accepting ? 'bg-[#1e7a44]' : 'bg-white'}`}
+              />
+              {accepting ? t.switchButtonOpen : t.switchButtonClosed}
+              {offTables.length > 0 && accepting && (
+                <span className="rounded-full bg-[#fde8e8] px-2 py-0.5 text-xs text-[#a3251d]">
+                  {offTables.length} {t.tableOffBadge}
+                </span>
+              )}
+            </button>
             {shiftOn ? (
               <span className="inline-flex min-h-12 items-center gap-2 rounded-2xl bg-white/90 px-4 text-sm font-extrabold text-[#1e7a44]">
                 <span aria-hidden className="h-2.5 w-2.5 animate-pulse rounded-full bg-[#1e7a44]" />
@@ -762,6 +785,26 @@ export function LivePage() {
           </div>
         </div>
       </section>
+
+      {!accepting && (
+        <button
+          type="button"
+          onClick={() => setSwitchOpen(true)}
+          className="mb-3 flex w-full items-center justify-between gap-3 rounded-2xl bg-[#fde8e8] p-3 text-left font-bold text-[#a3251d]"
+        >
+          <span>⛔ {t.shopClosedHelp}</span>
+          <span className="shrink-0 rounded-xl bg-white px-3 py-2 text-sm">{t.openShop}</span>
+        </button>
+      )}
+
+      <ShopSwitchSheet
+        open={switchOpen}
+        accepting={accepting}
+        tables={tables}
+        offTables={offTables}
+        onClose={() => setSwitchOpen(false)}
+        onChanged={load}
+      />
 
       {(!online || loadError) && board && (
         <p
@@ -926,6 +969,7 @@ export function LivePage() {
                 const firstPending = queue.find((o) => o.table_number === tbl.number);
                 const syncing = waitingTargets.has(tbl.id);
                 const calling = callingTables.has(tbl.id);
+                const switchedOff = offTables.includes(tbl.id);
                 const head = (
                   <span className="relative flex w-full flex-wrap items-start justify-between gap-1">
                     {calling && (
@@ -957,6 +1001,11 @@ export function LivePage() {
                       <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${style.dot}`} />
                       {style.label}
                     </span>
+                    {switchedOff && (
+                      <span className="rounded-full bg-[#fde8e8] px-2 py-0.5 text-[10px] font-extrabold uppercase text-[#a3251d]">
+                        {t.tableOffBadge}
+                      </span>
+                    )}
                   </span>
                 );
                 return (
