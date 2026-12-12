@@ -3,7 +3,7 @@
  * by creating another object with the same keys.
  */
 export const en = {
-  appName: 'Tap Thali',
+  appName: 'Table Order',
   loading: 'Loading…',
   retry: 'Try again',
   close: 'Close',
@@ -365,6 +365,11 @@ export const en = {
   qrInvalidTitle: 'This QR is not valid',
   qrInvalidBody: 'Please ask staff for help. The QR may be old.',
   pausedTitle: 'Ordering is paused',
+  accountPausedTitle: 'Your Tap Thali account is paused',
+  accountPausedBody: 'Customers cannot order right now. Please contact Tap Thali to switch your account back on.',
+  planEndedTitle: 'Your Tap Thali plan has ended',
+  planEndedBody: 'Customers cannot order right now. Please renew your plan with Tap Thali to continue.',
+  checkAgain: 'Check again',
   pausedBody: 'This restaurant is not taking orders right now. Please ask staff.',
   tableClosedBanner: 'Please ask staff to open your table. You can look at the menu.',
   orderWaiting: 'Waiting for the restaurant to confirm',

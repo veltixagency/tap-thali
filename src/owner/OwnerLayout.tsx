@@ -60,6 +60,58 @@ const NAV: TabItem[] = [
   { to: '/owner/settings', label: t.navSettings, icon: <IconUser /> },
 ];
 
+/** Shown to owner and staff when the restaurant is suspended or its plan has ended. */
+function PausedAccount({
+  name,
+  reason,
+  onRetry,
+  onSignOut,
+}: {
+  name: string;
+  reason: 'suspended' | 'expired';
+  onRetry: () => void;
+  onSignOut: () => void;
+}) {
+  return (
+    <main className="grid min-h-dvh place-items-center bg-[#F6F1E7] p-6 text-[#151726]">
+      <section className="flex w-full max-w-md flex-col items-center gap-5 rounded-3xl border border-[#EDE6D8] bg-white p-8 text-center shadow-[0_20px_40px_rgba(17,18,29,0.08)]">
+        <span aria-hidden="true" className="grid size-16 place-items-center rounded-2xl bg-[#FFF1CC]">
+          <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#8A5A00" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <rect x="5" y="11" width="14" height="10" rx="2" />
+            <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+          </svg>
+        </span>
+        <div className="flex flex-col gap-2">
+          <p className="m-0 text-sm font-bold text-[#8A5A00]">{name}</p>
+          <h1 className="m-0 text-2xl font-extrabold">
+            {reason === 'suspended' ? t.accountPausedTitle : t.planEndedTitle}
+          </h1>
+          <p className="m-0 text-base leading-relaxed text-[#5B6072]">
+            {reason === 'suspended' ? t.accountPausedBody : t.planEndedBody}
+          </p>
+        </div>
+        <div className="flex w-full flex-col gap-2.5">
+          <button
+            type="button"
+            onClick={onRetry}
+            className="h-12 rounded-xl bg-[#FFB21E] text-[15px] font-extrabold text-[#11121D] hover:bg-[#FFC24A]"
+          >
+            {t.checkAgain}
+          </button>
+          <button
+            type="button"
+            onClick={onSignOut}
+            className="inline-flex h-12 items-center justify-center gap-2 rounded-xl border border-[#E4DDCF] bg-white text-[15px] font-bold text-[#151726] hover:bg-[#FAF7F1]"
+          >
+            <IconLogout size={18} />
+            {t.signOut}
+          </button>
+        </div>
+      </section>
+    </main>
+  );
+}
+
 function FullScreen({ children }: { children: ReactNode }) {
   return <main className="grid min-h-dvh place-items-center p-6">{children}</main>;
 }
@@ -140,6 +192,19 @@ function OwnerShell() {
       <FullScreen>
         <Spinner />
       </FullScreen>
+    );
+
+  // Suspended by the platform admin, or the plan date has passed: no dashboard until renewed.
+  // (Customers are already blocked from ordering in the database.)
+  const planEnded = !!restaurant.plan_expires_at && new Date(restaurant.plan_expires_at) <= new Date();
+  if (!restaurant.is_active || planEnded)
+    return (
+      <PausedAccount
+        name={restaurant.name}
+        reason={restaurant.is_active ? 'expired' : 'suspended'}
+        onRetry={() => void reload()}
+        onSignOut={() => void signOut()}
+      />
     );
 
   const isOwner = staff.role === 'owner';
