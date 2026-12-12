@@ -9,6 +9,7 @@ import { isNetworkError } from './net';
 
 export type OutboxKind =
   | 'decide_order'
+  | 'decide_cancel'
   | 'block_device'
   | 'set_table_open'
   | 'mark_item'

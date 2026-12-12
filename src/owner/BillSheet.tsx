@@ -1,35 +1,49 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { BillTotals } from '../customer/OrderView';
-import { useAuth } from '../lib/auth';
-import { fetchOwnerBill, istTime, type OwnerBill } from '../lib/billing';
-import { friendlyError } from '../lib/errors';
-import { formatRupees } from '../lib/format';
-import { newId } from '../lib/net';
-import { ownerOutbox, type OutboxKind } from '../lib/outbox';
-import { t } from '../lib/strings';
-import { Badge, Button, ErrorState, Input, Modal, Select, SkeletonList } from '../ui';
-import { useOwner } from './OwnerLayout';
-import { LIVE_CHANGED_EVENT, SYNCED_EVENT, useOutboxItems } from './useSync';
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { BillTotals } from "../customer/OrderView";
+import { useAuth } from "../lib/auth";
+import { fetchOwnerBill, istTime, type OwnerBill } from "../lib/billing";
+import { friendlyError } from "../lib/errors";
+import { formatRupees } from "../lib/format";
+import { newId } from "../lib/net";
+import { ownerOutbox, type OutboxKind } from "../lib/outbox";
+import { t } from "../lib/strings";
+import {
+  Badge,
+  Button,
+  ErrorState,
+  Input,
+  Modal,
+  Select,
+  SkeletonList,
+} from "../ui";
+import { useOwner } from "./OwnerLayout";
+import { LIVE_CHANGED_EVENT, SYNCED_EVENT, useOutboxItems } from "./useSync";
 
-type Mode = 'main' | 'discount' | 'pay' | 'unpaid' | 'reopen';
-type Method = 'upi' | 'cash' | 'card' | 'split';
+type Mode = "main" | "discount" | "pay" | "unpaid" | "reopen";
+type Method = "upi" | "cash" | "card" | "split";
 
-const DISCOUNT_REASONS = ['Late order', 'Regular customer', 'Food not good'];
+const DISCOUNT_REASONS = ["Late order", "Regular customer", "Food not good"];
 
 /**
  * Table / bill detail for the owner: rounds, not served, discounts, payment done
  * (UPI / cash / card / split), 5-minute undo, close unpaid, reopen. Every money
  * action goes through the offline outbox, so it is never lost and never applied twice.
  */
-export function BillSheet({ sessionId, onClose }: { sessionId: string; onClose: () => void }) {
+export function BillSheet({
+  sessionId,
+  onClose,
+}: {
+  sessionId: string;
+  onClose: () => void;
+}) {
   const { staff, isOwner, syncNow } = useOwner();
   const { session } = useAuth();
-  const userId = session?.user.id ?? '';
+  const userId = session?.user.id ?? "";
   const outbox = useOutboxItems();
   const [bill, setBill] = useState<OwnerBill | null>(null);
   const [loadedAt, setLoadedAt] = useState(0);
   const [error, setError] = useState<unknown>(null);
-  const [mode, setMode] = useState<Mode>('main');
+  const [mode, setMode] = useState<Mode>("main");
   const [now, setNow] = useState(() => Date.now());
 
   const canDiscount = isOwner || staff.can_discount;
@@ -61,21 +75,54 @@ export function BillSheet({ sessionId, onClose }: { sessionId: string; onClose: 
   }, [load]);
 
   const waiting = useMemo(
-    () => outbox.filter((a) => a.status === 'waiting' && a.targetId === sessionId),
+    () =>
+      outbox.filter((a) => a.status === "waiting" && a.targetId === sessionId),
     [outbox, sessionId],
   );
-  const paidWaiting = waiting.some((a) => a.kind === 'mark_paid');
+  const paidWaiting = waiting.some((a) => a.kind === "mark_paid");
 
-  const act = async (kind: OutboxKind, args: Record<string, unknown>, label: string) => {
+  const act = async (
+    kind: OutboxKind,
+    args: Record<string, unknown>,
+    label: string,
+  ) => {
     await ownerOutbox().add({
       id: newId(),
       userId,
       kind,
       args,
       targetId: sessionId,
-      label: `${label} · ${t.table} ${bill?.table_number ?? ''}`,
+      label: `${label} · ${t.table} ${bill?.table_number ?? ""}`,
     });
-    setMode('main');
+    setMode("main");
+    await syncNow();
+  };
+
+  // "Guest left without paying": close the bill as unpaid (table becomes free) and,
+  // if asked, block every phone that ordered on this bill so it cannot order again.
+  const closeUnpaid = async (note: string, block: boolean) => {
+    const label = `${t.closeUnpaid} · ${t.table} ${bill?.table_number ?? ""}`;
+    await ownerOutbox().add({
+      id: newId(),
+      userId,
+      kind: "close_unpaid",
+      args: { p_session_id: sessionId, p_note: note },
+      targetId: sessionId,
+      label,
+    });
+    if (block && bill) {
+      for (const r of bill.rounds.filter((x) => x.status === "accepted")) {
+        await ownerOutbox().add({
+          id: newId(),
+          userId,
+          kind: "block_device",
+          args: { p_order_id: r.id, p_reason: note },
+          targetId: sessionId,
+          label: `${t.blockDevice} · ${t.table} ${bill.table_number} · ${t.round} ${r.round_no}`,
+        });
+      }
+    }
+    setMode("main");
     await syncNow();
   };
 
@@ -86,7 +133,10 @@ export function BillSheet({ sessionId, onClose }: { sessionId: string; onClose: 
   if (error && !bill)
     return (
       <Modal open sheet onClose={onClose} title={title}>
-        <ErrorState message={friendlyError(error)} onRetry={() => void load()} />
+        <ErrorState
+          message={friendlyError(error)}
+          onRetry={() => void load()}
+        />
       </Modal>
     );
   if (!bill)
@@ -96,23 +146,33 @@ export function BillSheet({ sessionId, onClose }: { sessionId: string; onClose: 
       </Modal>
     );
 
-  const open = bill.status === 'open' || bill.status === 'bill_requested';
-  const accepted = bill.rounds.filter((r) => r.status === 'accepted');
-  const hasPending = bill.rounds.some((r) => r.status === 'pending');
-  const activeItems = accepted.flatMap((r) => r.items.filter((i) => i.status === 'active'));
+  const open = bill.status === "open" || bill.status === "bill_requested";
+  const accepted = bill.rounds.filter((r) => r.status === "accepted");
+  const hasPending = bill.rounds.some((r) => r.status === "pending");
+  const activeItems = accepted.flatMap((r) =>
+    r.items.filter((i) => i.status === "active"),
+  );
   const undoMsLeft = bill.undo_until
-    ? new Date(bill.undo_until).getTime() - new Date(bill.server_time).getTime() - (now - loadedAt)
+    ? new Date(bill.undo_until).getTime() -
+      new Date(bill.server_time).getTime() -
+      (now - loadedAt)
     : 0;
 
   return (
     <Modal open sheet onClose={onClose} title={title}>
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap gap-2">
-          {bill.status === 'bill_requested' && <Badge tone="info">{t.billRequestedBadge}</Badge>}
-          {bill.status === 'paid' && <Badge tone="success">✓ {t.paid}</Badge>}
-          {bill.status === 'unpaid_closed' && <Badge tone="danger">{t.closedUnpaid}</Badge>}
+          {bill.status === "bill_requested" && (
+            <Badge tone="info">{t.billRequestedBadge}</Badge>
+          )}
+          {bill.status === "paid" && <Badge tone="success">✓ {t.paid}</Badge>}
+          {bill.status === "unpaid_closed" && (
+            <Badge tone="danger">{t.closedUnpaid}</Badge>
+          )}
           {paidWaiting && <Badge tone="warning">{t.paidWaitingSync}</Badge>}
-          {waiting.length > 0 && !paidWaiting && <Badge tone="warning">{t.waitingToSync}</Badge>}
+          {waiting.length > 0 && !paidWaiting && (
+            <Badge tone="warning">{t.waitingToSync}</Badge>
+          )}
         </div>
 
         <ul className="divide-y divide-line rounded-2xl bg-surface-2 px-3">
@@ -120,46 +180,71 @@ export function BillSheet({ sessionId, onClose }: { sessionId: string; onClose: 
             <li key={r.id} className="py-2">
               <p className="text-sm font-bold text-muted">
                 {t.round} {r.round_no} · {istTime(r.placed_at)}
-                {r.status !== 'accepted' && ` · ${r.status}`}
+                {r.status !== "accepted" && ` · ${r.status}`}
               </p>
+              {r.cancel_requested_at && (
+                <p
+                  className={`my-1 rounded-xl px-2.5 py-1.5 text-xs font-extrabold ${
+                    r.cancel_result === "allowed"
+                      ? "bg-surface text-muted"
+                      : r.cancel_result === "kept"
+                        ? "bg-surface text-ink-2"
+                        : "bg-[#fde8e8] text-[#a3251d]"
+                  }`}
+                >
+                  {r.cancel_result === "allowed"
+                    ? t.cancelWasAllowed
+                    : r.cancel_result === "kept"
+                      ? t.cancelWasKept
+                      : t.cancelAskTitle}
+                  {r.cancel_note ? ` · "${r.cancel_note}"` : ""}
+                </p>
+              )}
               <ul>
                 {r.items.map((i) => {
-                  const off = i.status !== 'active' || r.status !== 'accepted';
+                  const off = i.status !== "active" || r.status !== "accepted";
                   return (
                     <li
                       key={i.id}
                       className="flex min-h-10 items-center justify-between gap-2 text-[15px]"
                     >
-                      <span className={off ? 'text-muted line-through' : ''}>
+                      <span className={off ? "text-muted line-through" : ""}>
                         {i.qty} × {i.name}
                         {i.modifiers.length > 0 && (
                           <span className="text-sm text-muted">
-                            {' '}
-                            · {i.modifiers.map((m) => m.name).join(', ')}
+                            {" "}
+                            · {i.modifiers.map((m) => m.name).join(", ")}
                           </span>
                         )}
                       </span>
                       <span className="flex shrink-0 items-center gap-2">
-                        <span className="tabular-nums">{formatRupees(i.line_total)}</span>
+                        <span className="tabular-nums">
+                          {formatRupees(i.line_total)}
+                        </span>
                         {open &&
                           canDiscount &&
-                          r.status === 'accepted' &&
-                          i.status !== 'cancelled' && (
+                          r.status === "accepted" &&
+                          i.status !== "cancelled" && (
                             <button
                               type="button"
                               onClick={() =>
                                 void act(
-                                  'mark_item',
+                                  "mark_item",
                                   {
                                     p_order_item_id: i.id,
-                                    p_status: i.status === 'active' ? 'not_served' : 'active',
+                                    p_status:
+                                      i.status === "active"
+                                        ? "not_served"
+                                        : "active",
                                   },
-                                  `${i.status === 'active' ? t.markNotServed : t.markServed}: ${i.name}`,
+                                  `${i.status === "active" ? t.markNotServed : t.markServed}: ${i.name}`,
                                 )
                               }
                               className="min-h-10 rounded-lg bg-surface px-2 text-xs font-bold text-accent-text"
                             >
-                              {i.status === 'active' ? t.markNotServed : t.markServed}
+                              {i.status === "active"
+                                ? t.markNotServed
+                                : t.markServed}
                             </button>
                           )}
                       </span>
@@ -174,9 +259,13 @@ export function BillSheet({ sessionId, onClose }: { sessionId: string; onClose: 
         {bill.discounts.length > 0 && (
           <ul className="flex flex-col gap-1">
             {bill.discounts.map((d) => (
-              <li key={d.id} className="flex items-center justify-between gap-2 text-[15px]">
+              <li
+                key={d.id}
+                className="flex items-center justify-between gap-2 text-[15px]"
+              >
                 <span>
-                  {t.discount}: {d.type === 'flat' ? formatRupees(d.value) : `${d.value}%`}
+                  {t.discount}:{" "}
+                  {d.type === "flat" ? formatRupees(d.value) : `${d.value}%`}
                   <span className="text-sm text-muted"> · {d.reason}</span>
                 </span>
                 {open && canDiscount && (
@@ -184,7 +273,11 @@ export function BillSheet({ sessionId, onClose }: { sessionId: string; onClose: 
                     type="button"
                     aria-label={t.removeDiscount}
                     onClick={() =>
-                      void act('remove_discount', { p_discount_id: d.id }, t.removeDiscount)
+                      void act(
+                        "remove_discount",
+                        { p_discount_id: d.id },
+                        t.removeDiscount,
+                      )
                     }
                     className="grid h-10 w-10 place-items-center rounded-full bg-surface-2 font-bold"
                   >
@@ -200,13 +293,13 @@ export function BillSheet({ sessionId, onClose }: { sessionId: string; onClose: 
 
         {bill.payments.length > 0 && (
           <p className="text-sm text-muted">
-            {t.paymentsLabel}:{' '}
+            {t.paymentsLabel}:{" "}
             {bill.payments
               .map(
                 (p) =>
-                  `${p.method.toUpperCase()} ${formatRupees(p.amount)}${p.reversed ? ' (undone)' : ''}`,
+                  `${p.method.toUpperCase()} ${formatRupees(p.amount)}${p.reversed ? " (undone)" : ""}`,
               )
-              .join(' · ')}
+              .join(" · ")}
           </p>
         )}
         {bill.close_note && (
@@ -216,7 +309,7 @@ export function BillSheet({ sessionId, onClose }: { sessionId: string; onClose: 
         )}
 
         {/* ---------- actions ---------- */}
-        {open && !paidWaiting && mode === 'main' && (
+        {open && !paidWaiting && mode === "main" && (
           <div className="grid grid-cols-2 gap-2">
             {!canPay && !canDiscount && (
               <p className="col-span-2 text-sm text-muted">{t.noMoneyRights}</p>
@@ -225,7 +318,7 @@ export function BillSheet({ sessionId, onClose }: { sessionId: string; onClose: 
               <Button
                 className="col-span-2"
                 disabled={hasPending || accepted.length === 0}
-                onClick={() => setMode('pay')}
+                onClick={() => setMode("pay")}
               >
                 {t.paymentDone} · {formatRupees(bill.grand_total)}
               </Button>
@@ -237,39 +330,42 @@ export function BillSheet({ sessionId, onClose }: { sessionId: string; onClose: 
               <Button
                 variant="secondary"
                 disabled={activeItems.length === 0}
-                onClick={() => setMode('discount')}
+                onClick={() => setMode("discount")}
               >
                 {t.addDiscount}
               </Button>
             )}
             {canPay && (
-              <Button variant="secondary" onClick={() => setMode('unpaid')}>
+              <Button variant="secondary" onClick={() => setMode("unpaid")}>
                 {t.closeUnpaid}
               </Button>
             )}
           </div>
         )}
 
-        {mode === 'pay' && (
+        {mode === "pay" && (
           <PayForm
             total={bill.grand_total}
-            onCancel={() => setMode('main')}
+            onCancel={() => setMode("main")}
             onConfirm={(payments) =>
               void act(
-                'mark_paid',
+                "mark_paid",
                 { p_session_id: sessionId, p_payments: payments },
                 t.paymentDone,
               )
             }
           />
         )}
-        {mode === 'discount' && (
+        {mode === "discount" && (
           <DiscountForm
-            items={activeItems.map((i) => ({ id: i.id, label: `${i.qty} × ${i.name}` }))}
-            onCancel={() => setMode('main')}
+            items={activeItems.map((i) => ({
+              id: i.id,
+              label: `${i.qty} × ${i.name}`,
+            }))}
+            onCancel={() => setMode("main")}
             onConfirm={(d) =>
               void act(
-                'add_discount',
+                "add_discount",
                 {
                   p_session_id: sessionId,
                   p_type: d.type,
@@ -277,38 +373,57 @@ export function BillSheet({ sessionId, onClose }: { sessionId: string; onClose: 
                   p_reason: d.reason,
                   p_order_item_id: d.itemId,
                 },
-                `${t.addDiscount} ${d.type === 'flat' ? formatRupees(d.value) : `${d.value}%`}`,
+                `${t.addDiscount} ${d.type === "flat" ? formatRupees(d.value) : `${d.value}%`}`,
               )
             }
           />
         )}
-        {(mode === 'unpaid' || mode === 'reopen') && (
+        {mode === "unpaid" && (
+          <UnpaidForm
+            total={bill.grand_total}
+            onCancel={() => setMode("main")}
+            onConfirm={(text, block) => void closeUnpaid(text, block)}
+          />
+        )}
+        {mode === "reopen" && (
           <ReasonForm
-            label={mode === 'unpaid' ? t.closeUnpaidNote : t.reopenReason}
-            confirm={mode === 'unpaid' ? t.closeUnpaid : t.reopenBill}
-            danger={mode === 'unpaid'}
-            onCancel={() => setMode('main')}
+            label={t.reopenReason}
+            confirm={t.reopenBill}
+            danger={false}
+            onCancel={() => setMode("main")}
             onConfirm={(text) =>
-              void (mode === 'unpaid'
-                ? act('close_unpaid', { p_session_id: sessionId, p_note: text }, t.closeUnpaid)
-                : act('reopen_bill', { p_session_id: sessionId, p_reason: text }, t.reopenBill))
+              void act(
+                "reopen_bill",
+                { p_session_id: sessionId, p_reason: text },
+                t.reopenBill,
+              )
             }
           />
         )}
 
-        {bill.status === 'paid' && mode === 'main' && waiting.length === 0 && (
+        {bill.status === "paid" && mode === "main" && waiting.length === 0 && (
           <div className="flex flex-col gap-2">
             {undoMsLeft > 0 && canPay ? (
               <Button
                 variant="secondary"
-                onClick={() => void act('undo_payment', { p_session_id: sessionId }, t.undoPayment)}
+                onClick={() =>
+                  void act(
+                    "undo_payment",
+                    { p_session_id: sessionId },
+                    t.undoPayment,
+                  )
+                }
               >
                 {t.undoPayment} · {Math.floor(undoMsLeft / 60000)}:
-                {String(Math.floor((undoMsLeft % 60000) / 1000)).padStart(2, '0')} {t.undoLeft}
+                {String(Math.floor((undoMsLeft % 60000) / 1000)).padStart(
+                  2,
+                  "0",
+                )}{" "}
+                {t.undoLeft}
               </Button>
             ) : (
               isOwner && (
-                <Button variant="secondary" onClick={() => setMode('reopen')}>
+                <Button variant="secondary" onClick={() => setMode("reopen")}>
                   {t.reopenBill}
                 </Button>
               )
@@ -327,19 +442,24 @@ function PayForm({
 }: {
   total: number;
   onCancel: () => void;
-  onConfirm: (payments: { method: 'upi' | 'cash' | 'card'; amount: number }[]) => void;
+  onConfirm: (
+    payments: { method: "upi" | "cash" | "card"; amount: number }[],
+  ) => void;
 }) {
-  const [method, setMethod] = useState<Method>('upi');
-  const [split, setSplit] = useState({ upi: '', cash: '', card: '' });
-  const splitSum = Object.values(split).reduce((s, v) => s + (Number(v) || 0), 0);
+  const [method, setMethod] = useState<Method>("upi");
+  const [split, setSplit] = useState({ upi: "", cash: "", card: "" });
+  const splitSum = Object.values(split).reduce(
+    (s, v) => s + (Number(v) || 0),
+    0,
+  );
   const splitOk =
     Math.abs(splitSum - total) < 0.005 &&
-    Object.values(split).every((v) => v === '' || Number(v) > 0);
+    Object.values(split).every((v) => v === "" || Number(v) > 0);
   const options: [Method, string][] = [
-    ['upi', t.methodUpi],
-    ['cash', t.methodCash],
-    ['card', t.methodCard],
-    ['split', t.methodSplit],
+    ["upi", t.methodUpi],
+    ["cash", t.methodCash],
+    ["card", t.methodCard],
+    ["split", t.methodSplit],
   ];
   return (
     <fieldset className="flex flex-col gap-2 rounded-2xl border-2 border-line p-3">
@@ -351,15 +471,15 @@ function PayForm({
             type="button"
             aria-pressed={method === m}
             onClick={() => setMethod(m)}
-            className={`min-h-11 rounded-xl text-sm font-bold ${method === m ? 'bg-navy text-on-navy' : 'bg-surface-2 text-ink'}`}
+            className={`min-h-11 rounded-xl text-sm font-bold ${method === m ? "bg-navy text-on-navy" : "bg-surface-2 text-ink"}`}
           >
             {label}
           </button>
         ))}
       </div>
-      {method === 'split' && (
+      {method === "split" && (
         <div className="grid grid-cols-3 gap-2">
-          {(['upi', 'cash', 'card'] as const).map((m) => (
+          {(["upi", "cash", "card"] as const).map((m) => (
             <Input
               key={m}
               label={m.toUpperCase()}
@@ -368,7 +488,9 @@ function PayForm({
               onChange={(e) => setSplit((s) => ({ ...s, [m]: e.target.value }))}
             />
           ))}
-          <p className={`col-span-3 text-sm ${splitOk ? 'text-success' : 'text-muted'}`}>
+          <p
+            className={`col-span-3 text-sm ${splitOk ? "text-success" : "text-muted"}`}
+          >
             {t.splitMustMatch} {formatRupees(total)} ({formatRupees(splitSum)})
           </p>
         </div>
@@ -378,11 +500,11 @@ function PayForm({
           {t.cancel}
         </Button>
         <Button
-          disabled={method === 'split' && !splitOk}
+          disabled={method === "split" && !splitOk}
           onClick={() =>
             onConfirm(
-              method === 'split'
-                ? (['upi', 'cash', 'card'] as const)
+              method === "split"
+                ? (["upi", "cash", "card"] as const)
                     .filter((m) => Number(split[m]) > 0)
                     .map((m) => ({ method: m, amount: Number(split[m]) }))
                 : [{ method, amount: total }],
@@ -404,31 +526,32 @@ function DiscountForm({
   items: { id: string; label: string }[];
   onCancel: () => void;
   onConfirm: (d: {
-    type: 'flat' | 'percent';
+    type: "flat" | "percent";
     value: number;
     reason: string;
     itemId: string | null;
   }) => void;
 }) {
-  const [type, setType] = useState<'flat' | 'percent'>('flat');
-  const [value, setValue] = useState('');
-  const [reason, setReason] = useState('');
-  const [itemId, setItemId] = useState('');
+  const [type, setType] = useState<"flat" | "percent">("flat");
+  const [value, setValue] = useState("");
+  const [reason, setReason] = useState("");
+  const [itemId, setItemId] = useState("");
   const v = Number(value);
-  const ok = v > 0 && (type === 'flat' || v <= 100) && reason.trim().length >= 2;
+  const ok =
+    v > 0 && (type === "flat" || v <= 100) && reason.trim().length >= 2;
   return (
     <fieldset className="flex flex-col gap-2 rounded-2xl border-2 border-line p-3">
       <legend className="px-1 text-sm font-bold">{t.addDiscount}</legend>
       <div className="grid grid-cols-2 gap-2">
-        {(['flat', 'percent'] as const).map((k) => (
+        {(["flat", "percent"] as const).map((k) => (
           <button
             key={k}
             type="button"
             aria-pressed={type === k}
             onClick={() => setType(k)}
-            className={`min-h-11 rounded-xl text-sm font-bold ${type === k ? 'bg-navy text-on-navy' : 'bg-surface-2 text-ink'}`}
+            className={`min-h-11 rounded-xl text-sm font-bold ${type === k ? "bg-navy text-on-navy" : "bg-surface-2 text-ink"}`}
           >
-            {k === 'flat' ? t.discountFlat : t.discountPercent}
+            {k === "flat" ? t.discountFlat : t.discountPercent}
           </button>
         ))}
       </div>
@@ -439,7 +562,11 @@ function DiscountForm({
           value={value}
           onChange={(e) => setValue(e.target.value)}
         />
-        <Select label={t.discountOn} value={itemId} onChange={(e) => setItemId(e.target.value)}>
+        <Select
+          label={t.discountOn}
+          value={itemId}
+          onChange={(e) => setItemId(e.target.value)}
+        >
           <option value="">{t.wholeBill}</option>
           {items.map((i) => (
             <option key={i.id} value={i.id}>
@@ -473,7 +600,12 @@ function DiscountForm({
         <Button
           disabled={!ok}
           onClick={() =>
-            onConfirm({ type, value: v, reason: reason.trim(), itemId: itemId || null })
+            onConfirm({
+              type,
+              value: v,
+              reason: reason.trim(),
+              itemId: itemId || null,
+            })
           }
         >
           {t.save}
@@ -496,20 +628,89 @@ function ReasonForm({
   onCancel: () => void;
   onConfirm: (text: string) => void;
 }) {
-  const [text, setText] = useState('');
+  const [text, setText] = useState("");
   return (
     <div className="flex flex-col gap-2 rounded-2xl border-2 border-line p-3">
-      <Input label={label} value={text} maxLength={200} onChange={(e) => setText(e.target.value)} />
+      <Input
+        label={label}
+        value={text}
+        maxLength={200}
+        onChange={(e) => setText(e.target.value)}
+      />
       <div className="grid grid-cols-2 gap-2">
         <Button variant="secondary" onClick={onCancel}>
           {t.cancel}
         </Button>
         <Button
-          variant={danger ? 'danger' : 'primary'}
+          variant={danger ? "danger" : "primary"}
           disabled={text.trim().length < 2}
           onClick={() => onConfirm(text.trim())}
         >
           {confirm}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function UnpaidForm({
+  total,
+  onCancel,
+  onConfirm,
+}: {
+  total: number;
+  onCancel: () => void;
+  onConfirm: (note: string, block: boolean) => void;
+}) {
+  const reasons = t.unpaidReasons.split("|");
+  const [text, setText] = useState(reasons[0]);
+  const [block, setBlock] = useState(true);
+  return (
+    <div className="flex flex-col gap-3 rounded-2xl border-2 border-[#f2b8b5] bg-[#fff6f5] p-3">
+      <p className="text-base font-extrabold">{t.unpaidTitle}</p>
+      <p className="text-sm text-ink-2">
+        {t.unpaidHelp} <b className="tabular-nums">{formatRupees(total)}</b>
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {reasons.map((r) => (
+          <button
+            key={r}
+            type="button"
+            aria-pressed={text === r}
+            onClick={() => setText(r)}
+            className={`min-h-11 rounded-full px-4 text-sm font-bold ${
+              text === r ? "bg-navy text-on-navy" : "bg-surface text-ink"
+            }`}
+          >
+            {r}
+          </button>
+        ))}
+      </div>
+      <Input
+        label={t.closeUnpaidNote}
+        value={text}
+        maxLength={200}
+        onChange={(e) => setText(e.target.value)}
+      />
+      <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-2xl bg-surface px-3 text-sm font-bold">
+        <input
+          type="checkbox"
+          checked={block}
+          onChange={(e) => setBlock(e.target.checked)}
+          className="h-5 w-5 accent-[var(--accent-ui)]"
+        />
+        {t.unpaidBlock}
+      </label>
+      <div className="grid grid-cols-2 gap-2">
+        <Button variant="secondary" onClick={onCancel}>
+          {t.cancel}
+        </Button>
+        <Button
+          variant="danger"
+          disabled={text.trim().length < 2}
+          onClick={() => onConfirm(text.trim(), block)}
+        >
+          {t.unpaidConfirm}
         </Button>
       </div>
     </div>

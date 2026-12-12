@@ -3,10 +3,10 @@
  * Order actions go through the offline outbox (see outbox.ts), so pressing Accept
  * with no internet is saved and sent later — exactly once.
  */
-import { friendlyError } from './errors';
-import { isNetworkError, readJson, writeJson } from './net';
-import type { OutboxAction, OutboxSender } from './outbox';
-import { getSupabase } from './supabase';
+import { friendlyError } from "./errors";
+import { isNetworkError, readJson, writeJson } from "./net";
+import type { OutboxAction, OutboxSender } from "./outbox";
+import { getSupabase } from "./supabase";
 
 export interface PendingItem {
   id: string;
@@ -24,7 +24,7 @@ export interface PendingOrder {
   table_label: string | null;
   customer_name: string | null;
   note: string | null;
-  geo_status: 'inside' | 'far' | 'unknown';
+  geo_status: "inside" | "far" | "unknown";
   geo_distance_m: number | null;
   placed_at: string;
   expires_at: string;
@@ -39,7 +39,7 @@ export interface LiveTable {
   is_open: boolean;
   session: {
     id: string;
-    status: 'open' | 'bill_requested';
+    status: "open" | "bill_requested";
     bill_no: number;
     grand_total: number;
     opened_at: string;
@@ -49,9 +49,9 @@ export interface LiveTable {
 }
 export interface LiveCall {
   id: string;
-  kind: 'waiter' | 'water' | 'clean' | 'cutlery';
+  kind: "waiter" | "water" | "clean" | "cutlery";
   note: string | null;
-  status: 'open' | 'accepted';
+  status: "open" | "accepted";
   created_at: string;
   accepted_at: string | null;
   table_id: string;
@@ -65,15 +65,54 @@ export interface LiveBoard {
   pending: PendingOrder[];
   /** Guests calling staff (open = nobody sent yet, accepted = staff on the way). */
   calls?: LiveCall[];
+  /** Guests asking to cancel an order that was already accepted (oldest first). */
+  cancel_requests?: CancelRequest[];
 }
 
-export type TableState = 'closed' | 'free' | 'pending' | 'active' | 'bill';
+export interface CancelRequest {
+  id: string; // order id
+  session_id: string;
+  round_no: number;
+  table_number: number;
+  table_label: string | null;
+  requested_at: string;
+  note: string | null;
+  items: { id: string; name: string; qty: number; line_total: number }[];
+}
+
+/** Minutes after which a waiting order turns red in the inbox. */
+export const LATE_AFTER_MIN = 3;
+/** While anything waits, the beep repeats this often. */
+export const REPEAT_BEEP_MS = 30_000;
+
+/** Waiting orders, oldest first (ties broken by table then round so the order never jumps). */
+export function sortInbox<
+  T extends { placed_at: string; table_number: number; round_no: number },
+>(list: T[]): T[] {
+  return [...list].sort(
+    (a, b) =>
+      new Date(a.placed_at).getTime() - new Date(b.placed_at).getTime() ||
+      a.table_number - b.table_number ||
+      a.round_no - b.round_no,
+  );
+}
+
+/** Whole minutes an order has waited (never negative, even if the phone clock is behind). */
+export function waitedMinutes(placedAt: string, now: number): number {
+  return Math.max(0, Math.floor((now - new Date(placedAt).getTime()) / 60_000));
+}
+
+export function isLate(placedAt: string, now: number): boolean {
+  return waitedMinutes(placedAt, now) >= LATE_AFTER_MIN;
+}
+
+export type TableState = "closed" | "free" | "pending" | "active" | "bill";
 
 export function tableState(t: LiveTable, strict: boolean): TableState {
-  if (t.session?.status === 'bill_requested') return 'bill';
-  if (t.session && t.session.pending_count > 0) return 'pending';
-  if (t.session) return 'active';
-  return strict && !t.is_open ? 'closed' : 'free';
+  if (t.session?.status === "bill_requested") return "bill";
+  if (t.session && t.session.pending_count > 0) return "pending";
+  if (t.session) return "active";
+  return strict && !t.is_open ? "closed" : "free";
 }
 
 const db = () => getSupabase();
@@ -84,23 +123,26 @@ export function cachedBoard(restaurantId: string): LiveBoard | null {
 }
 
 export async function fetchBoard(restaurantId: string): Promise<LiveBoard> {
-  const { data, error } = await db().rpc('owner_live_board');
+  const { data, error } = await db().rpc("owner_live_board");
   if (error) throw error;
   writeJson(boardKey(restaurantId), data);
   return data as LiveBoard;
 }
 
 export async function heartbeat(): Promise<void> {
-  const { error } = await db().rpc('owner_heartbeat');
+  const { error } = await db().rpc("owner_heartbeat");
   if (error) throw error;
 }
 
 /** Realtime pings for this restaurant (private channel; only its staff may join). */
-export function listenToRestaurant(restaurantId: string, onChange: () => void): () => void {
+export function listenToRestaurant(
+  restaurantId: string,
+  onChange: () => void,
+): () => void {
   const client = db();
   const channel = client
     .channel(`restaurant:${restaurantId}`, { config: { private: true } })
-    .on('broadcast', { event: 'changed' }, () => onChange())
+    .on("broadcast", { event: "changed" }, () => onChange())
     .subscribe();
   return () => {
     void client.removeChannel(channel);
@@ -111,11 +153,14 @@ export function listenToRestaurant(restaurantId: string, onChange: () => void): 
  * Fires when the platform admin suspends/activates this restaurant or changes its plan date.
  * Separate topic ("status:<id>") so it never clashes with the live-board channel.
  */
-export function listenToRestaurantStatus(restaurantId: string, onChange: () => void): () => void {
+export function listenToRestaurantStatus(
+  restaurantId: string,
+  onChange: () => void,
+): () => void {
   const client = db();
   const channel = client
     .channel(`status:${restaurantId}`, { config: { private: true } })
-    .on('broadcast', { event: 'status' }, () => onChange())
+    .on("broadcast", { event: "status" }, () => onChange())
     .subscribe();
   return () => {
     void client.removeChannel(channel);
@@ -133,10 +178,10 @@ export const sendOutboxAction: OutboxSender = async (a: OutboxAction) => {
     if (isNetworkError(error)) throw error;
     return { failed: friendlyError(error) };
   }
-  if ((data as { status?: string } | null)?.status === 'expired') {
-    return { failed: friendlyError('ORDER_EXPIRED') };
+  if ((data as { status?: string } | null)?.status === "expired") {
+    return { failed: friendlyError("ORDER_EXPIRED") };
   }
-  return 'ok';
+  return "ok";
 };
 
 // ---------------- sound + screen awake ----------------
@@ -147,7 +192,8 @@ export function unlockSound(): boolean {
   try {
     const Ctx =
       window.AudioContext ??
-      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      (window as unknown as { webkitAudioContext?: typeof AudioContext })
+        .webkitAudioContext;
     if (!Ctx) return false;
     audio ??= new Ctx();
     void audio.resume();
@@ -159,12 +205,12 @@ export function unlockSound(): boolean {
 
 /** Two short loud beeps; no sound file needed. */
 export function playNewOrderSound(): void {
-  if (!audio || audio.state !== 'running') return;
+  if (!audio || audio.state !== "running") return;
   const now = audio.currentTime;
   for (const [i, freq] of [880, 1175].entries()) {
     const osc = audio.createOscillator();
     const gain = audio.createGain();
-    osc.type = 'sine';
+    osc.type = "sine";
     osc.frequency.value = freq;
     gain.gain.setValueAtTime(0.0001, now + i * 0.25);
     gain.gain.exponentialRampToValueAtTime(0.6, now + i * 0.25 + 0.02);
@@ -173,17 +219,17 @@ export function playNewOrderSound(): void {
     osc.start(now + i * 0.25);
     osc.stop(now + i * 0.25 + 0.24);
   }
-  if ('vibrate' in navigator) navigator.vibrate?.([200, 100, 200]);
+  if ("vibrate" in navigator) navigator.vibrate?.([200, 100, 200]);
 }
 
 /** Soft "ding-dong" for a table calling staff (different from the new-order beeps). */
 export function playCallSound(): void {
-  if (!audio || audio.state !== 'running') return;
+  if (!audio || audio.state !== "running") return;
   const now = audio.currentTime;
   for (const [i, freq] of [1319, 988].entries()) {
     const osc = audio.createOscillator();
     const gain = audio.createGain();
-    osc.type = 'triangle';
+    osc.type = "triangle";
     osc.frequency.value = freq;
     gain.gain.setValueAtTime(0.0001, now + i * 0.32);
     gain.gain.exponentialRampToValueAtTime(0.5, now + i * 0.32 + 0.02);
@@ -192,7 +238,7 @@ export function playCallSound(): void {
     osc.start(now + i * 0.32);
     osc.stop(now + i * 0.32 + 0.52);
   }
-  if ('vibrate' in navigator) navigator.vibrate?.([120, 80, 120]);
+  if ("vibrate" in navigator) navigator.vibrate?.([120, 80, 120]);
 }
 
 interface WakeLockSentinelLike {
@@ -203,11 +249,11 @@ export async function keepScreenOn(): Promise<boolean> {
   try {
     const wl = (
       navigator as unknown as {
-        wakeLock?: { request: (t: 'screen') => Promise<WakeLockSentinelLike> };
+        wakeLock?: { request: (t: "screen") => Promise<WakeLockSentinelLike> };
       }
     ).wakeLock;
     if (!wl) return false;
-    wakeLock = await wl.request('screen');
+    wakeLock = await wl.request("screen");
     return true;
   } catch {
     return false;

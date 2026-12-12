@@ -288,3 +288,18 @@ body {
     display: none !important;
   }
 }
+
+/* ---------- order inbox: glow until someone acts, red when late ---------- */
+@keyframes inbox-glow {
+  0%, 100% { box-shadow: 0 0 0 0 rgb(255 178 30 / 0.45), 0 6px 18px -8px rgb(27 27 35 / 0.18); }
+  50% { box-shadow: 0 0 0 7px rgb(255 178 30 / 0), 0 6px 18px -8px rgb(27 27 35 / 0.18); }
+}
+@keyframes inbox-alarm {
+  0%, 100% { box-shadow: 0 0 0 0 rgb(220 38 38 / 0.5); }
+  50% { box-shadow: 0 0 0 8px rgb(220 38 38 / 0); }
+}
+.inbox-new { animation: inbox-glow 1.8s ease-in-out infinite; }
+.inbox-late { animation: inbox-alarm 1.1s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .inbox-new, .inbox-late { animation: none; }
+}

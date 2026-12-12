@@ -3,10 +3,10 @@
  * Supabase *anonymous* login (after the Turnstile bot check) and can only call the
  * customer_* database functions. Prices and totals always come from the database.
  */
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import type { CustomerCategory } from './cart';
-import { parsePublicEnv } from './env';
-import { offlineAwareFetch, readJson, writeJson } from './net';
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { CustomerCategory } from "./cart";
+import { parsePublicEnv } from "./env";
+import { offlineAwareFetch, readJson, writeJson } from "./net";
 
 export interface TableInfo {
   restaurant: {
@@ -17,7 +17,7 @@ export interface TableInfo {
     tax_percent: number;
   };
   table: { number: number; label: string | null };
-  ordering_status: 'open' | 'paused' | 'table_closed';
+  ordering_status: "open" | "paused" | "table_closed";
   has_active_session: boolean;
   my_device_in_session: boolean;
   owner_online: boolean;
@@ -32,23 +32,28 @@ export interface BillItem {
   unit_price: number;
   modifiers: { name: string; price: number; qty: number }[];
   line_total: number;
-  status: 'active' | 'not_served' | 'cancelled';
+  status: "active" | "not_served" | "cancelled";
 }
 export interface BillRound {
   id: string;
   round_no: number;
-  status: 'pending' | 'accepted' | 'rejected' | 'cancelled' | 'expired';
+  status: "pending" | "accepted" | "rejected" | "cancelled" | "expired";
   is_mine: boolean;
   customer_name: string | null;
   note: string | null;
   reject_reason: string | null;
   placed_at: string;
   expires_at: string;
+  /** Set when the guest asked to cancel this round after it was accepted. */
+  cancel_requested_at?: string | null;
+  cancel_note?: string | null;
+  /** Staff answer: allowed (items cancelled) or kept. null = still waiting. */
+  cancel_result?: "allowed" | "kept" | null;
   items: BillItem[];
 }
 export interface Bill {
   id: string;
-  status: 'open' | 'bill_requested' | 'paid' | 'unpaid_closed' | 'cancelled';
+  status: "open" | "bill_requested" | "paid" | "unpaid_closed" | "cancelled";
   bill_no: number;
   table_number: number;
   subtotal: number;
@@ -61,19 +66,24 @@ export interface Bill {
   rounds: BillRound[];
   discounts: {
     id: string;
-    type: 'flat' | 'percent';
+    type: "flat" | "percent";
     value: number;
     order_item_id: string | null;
     reason: string | null;
   }[];
-  upi: { upi_id: string; payee_name: string; amount: number; note: string } | null;
+  upi: {
+    upi_id: string;
+    payee_name: string;
+    amount: number;
+    note: string;
+  } | null;
 }
-export type CallKind = 'waiter' | 'water' | 'clean' | 'cutlery';
+export type CallKind = "waiter" | "water" | "clean" | "cutlery";
 export interface StaffCall {
   id: string;
   kind: CallKind;
   note: string | null;
-  status: 'open' | 'accepted' | 'done' | 'cancelled';
+  status: "open" | "accepted" | "done" | "cancelled";
   created_at: string;
   accepted_at: string | null;
   done_at: string | null;
@@ -87,7 +97,7 @@ export interface MySession {
 }
 
 let client: SupabaseClient | null = null;
-let siteKey = '';
+let siteKey = "";
 
 /** Separate client + storage key so an owner testing a QR on their own phone is not mixed up. */
 export function customerDb(): SupabaseClient {
@@ -95,7 +105,11 @@ export function customerDb(): SupabaseClient {
     const env = parsePublicEnv(import.meta.env as Record<string, unknown>);
     siteKey = env.VITE_TURNSTILE_SITE_KEY;
     client = createClient(env.VITE_SUPABASE_URL, env.VITE_SUPABASE_ANON_KEY, {
-      auth: { persistSession: true, autoRefreshToken: true, storageKey: 'to-customer-auth' },
+      auth: {
+        persistSession: true,
+        autoRefreshToken: true,
+        storageKey: "to-customer-auth",
+      },
       global: { fetch: offlineAwareFetch },
     });
   }
@@ -116,13 +130,14 @@ interface TurnstileApi {
 
 function loadTurnstile(): Promise<void> {
   turnstileScript ??= new Promise((resolve, reject) => {
-    const s = document.createElement('script');
-    s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+    const s = document.createElement("script");
+    s.src =
+      "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
     s.async = true;
     s.onload = () => resolve();
     s.onerror = () => {
       turnstileScript = null;
-      reject(new Error('Network: bot check could not load'));
+      reject(new Error("Network: bot check could not load"));
     };
     document.head.appendChild(s);
   });
@@ -133,22 +148,22 @@ function loadTurnstile(): Promise<void> {
 async function turnstileToken(): Promise<string> {
   await loadTurnstile();
   const api = (window as unknown as { turnstile?: TurnstileApi }).turnstile;
-  if (!api) throw new Error('Network: bot check missing');
-  const holder = document.createElement('div');
-  holder.style.position = 'fixed';
-  holder.style.bottom = '0';
-  holder.style.left = '0';
+  if (!api) throw new Error("Network: bot check missing");
+  const holder = document.createElement("div");
+  holder.style.position = "fixed";
+  holder.style.bottom = "0";
+  holder.style.left = "0";
   document.body.appendChild(holder);
   try {
     return await new Promise<string>((resolve, reject) => {
       const id = api.render(holder, {
         sitekey: siteKey,
-        appearance: 'interaction-only',
+        appearance: "interaction-only",
         callback: (token: string) => {
           api.remove(id);
           resolve(token);
         },
-        'error-callback': () => reject(new Error('BOT_CHECK_FAILED')),
+        "error-callback": () => reject(new Error("BOT_CHECK_FAILED")),
       });
     });
   } finally {
@@ -185,7 +200,7 @@ export function cachedTable(token: string): TableInfo | null {
 
 export async function fetchTable(token: string): Promise<TableInfo> {
   const data = must(
-    await customerDb().rpc('customer_get_table', { p_qr_token: token }),
+    await customerDb().rpc("customer_get_table", { p_qr_token: token }),
   ) as TableInfo;
   writeJson(menuKey(token), data);
   return data;
@@ -194,7 +209,7 @@ export async function fetchTable(token: string): Promise<TableInfo> {
 export async function fetchMySession(token: string): Promise<MySession> {
   await ensureCustomerLogin();
   return must(
-    await customerDb().rpc('customer_get_my_session', { p_qr_token: token }),
+    await customerDb().rpc("customer_get_my_session", { p_qr_token: token }),
   ) as MySession;
 }
 
@@ -210,7 +225,7 @@ export interface PlaceOrderInput {
 export async function placeOrder(token: string, input: PlaceOrderInput) {
   await ensureCustomerLogin();
   return must(
-    await customerDb().rpc('customer_place_order', {
+    await customerDb().rpc("customer_place_order", {
       p_qr_token: token,
       p_items: input.items,
       p_idempotency_key: input.idempotencyKey,
@@ -219,23 +234,49 @@ export async function placeOrder(token: string, input: PlaceOrderInput) {
       p_lat: input.lat,
       p_lng: input.lng,
     }),
-  ) as { order_id: string; session_id: string; round_no: number; status: string };
+  ) as {
+    order_id: string;
+    session_id: string;
+    round_no: number;
+    status: string;
+  };
 }
 
 export async function requestBill(token: string) {
   await ensureCustomerLogin();
-  return must(await customerDb().rpc('customer_request_bill', { p_qr_token: token }));
+  return must(
+    await customerDb().rpc("customer_request_bill", { p_qr_token: token }),
+  );
 }
 
 export async function cancelOrder(orderId: string) {
   await ensureCustomerLogin();
-  return must(await customerDb().rpc('customer_cancel_pending_order', { p_order_id: orderId }));
+  return must(
+    await customerDb().rpc("customer_cancel_pending_order", {
+      p_order_id: orderId,
+    }),
+  );
+}
+
+/** After a round was accepted the guest can only ASK to cancel it; staff decide. */
+export async function requestCancel(orderId: string, note: string) {
+  await ensureCustomerLogin();
+  return must(
+    await customerDb().rpc("customer_request_cancel", {
+      p_order_id: orderId,
+      p_note: note.trim() || null,
+    }),
+  ) as {
+    order_id: string;
+    cancel_requested_at: string;
+    cancel_result: "allowed" | "kept" | null;
+  };
 }
 
 export async function callStaff(token: string, kind: CallKind, note: string) {
   await ensureCustomerLogin();
   return must(
-    await customerDb().rpc('customer_call_staff', {
+    await customerDb().rpc("customer_call_staff", {
       p_qr_token: token,
       p_kind: kind,
       p_note: note.trim() || null,
@@ -245,13 +286,19 @@ export async function callStaff(token: string, kind: CallKind, note: string) {
 
 export async function cancelCall(requestId: string) {
   await ensureCustomerLogin();
-  return must(await customerDb().rpc('customer_cancel_call', { p_request_id: requestId }));
+  return must(
+    await customerDb().rpc("customer_cancel_call", { p_request_id: requestId }),
+  );
 }
 
-export async function rateBill(sessionId: string, stars: number, comment: string) {
+export async function rateBill(
+  sessionId: string,
+  stars: number,
+  comment: string,
+) {
   await ensureCustomerLogin();
   return must(
-    await customerDb().rpc('customer_rate', {
+    await customerDb().rpc("customer_rate", {
       p_session_id: sessionId,
       p_stars: stars,
       p_comment: comment.trim() || null,
@@ -260,11 +307,14 @@ export async function rateBill(sessionId: string, stars: number, comment: string
 }
 
 /** Live "something changed" pings for this phone's bill (private channel, checked by RLS). */
-export function listenToBill(sessionId: string, onChange: () => void): () => void {
+export function listenToBill(
+  sessionId: string,
+  onChange: () => void,
+): () => void {
   const db = customerDb();
   const channel = db
     .channel(`session:${sessionId}`, { config: { private: true } })
-    .on('broadcast', { event: 'changed' }, () => onChange())
+    .on("broadcast", { event: "changed" }, () => onChange())
     .subscribe();
   return () => {
     void db.removeChannel(channel);
@@ -272,21 +322,24 @@ export function listenToBill(sessionId: string, onChange: () => void): () => voi
 }
 
 // ---------------- location (optional, asked once) ----------------
-const GEO_KEY = 'to.geo';
-export async function maybeLocation(): Promise<{ lat: number; lng: number } | null> {
-  if (typeof navigator === 'undefined' || !navigator.geolocation) return null;
-  if (readJson<string>(GEO_KEY) === 'denied') return null;
+const GEO_KEY = "to.geo";
+export async function maybeLocation(): Promise<{
+  lat: number;
+  lng: number;
+} | null> {
+  if (typeof navigator === "undefined" || !navigator.geolocation) return null;
+  if (readJson<string>(GEO_KEY) === "denied") return null;
   return new Promise((resolve) => {
     const timer = window.setTimeout(() => resolve(null), 4000); // never block the order
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         window.clearTimeout(timer);
-        writeJson(GEO_KEY, 'granted');
+        writeJson(GEO_KEY, "granted");
         resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude });
       },
       (err) => {
         window.clearTimeout(timer);
-        if (err.code === err.PERMISSION_DENIED) writeJson(GEO_KEY, 'denied');
+        if (err.code === err.PERMISSION_DENIED) writeJson(GEO_KEY, "denied");
         resolve(null);
       },
       { enableHighAccuracy: false, timeout: 3500, maximumAge: 120000 },
