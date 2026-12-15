@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { featureOn } from '../lib/features';
 import { Link } from 'react-router-dom';
 import * as api from '../lib/api';
 import { friendlyError } from '../lib/errors';
@@ -92,7 +93,9 @@ export function TablesPage() {
         }
       />
 
-      {isOwner && <ParcelQrCard restaurantName={restaurant.name} slug={restaurant.slug} />}
+      {isOwner && featureOn(restaurant.features, 'parcel') && (
+        <ParcelQrCard restaurantName={restaurant.name} slug={restaurant.slug} />
+      )}
 
       {isOwner && (
         <Card className="mb-4">

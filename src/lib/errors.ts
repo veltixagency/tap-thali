@@ -14,6 +14,7 @@ const MESSAGES: Record<string, string> = {
   SHOP_CLOSED: 'The restaurant is not taking new orders right now.',
   TABLE_INACTIVE: 'This table is not in use.',
   DEVICE_BLOCKED: 'Ordering is not available from this phone.',
+  FEATURE_OFF: 'This is not available at this restaurant.',
   PENDING_ORDER_EXISTS: 'Please wait, your last order is being confirmed.',
   BILL_LOCKED:
     'The bill for this table is already asked. Tap "Order more" on your bill to add items.',

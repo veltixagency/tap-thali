@@ -1,4 +1,6 @@
 import { useMemo, useState, type CSSProperties, type FormEvent } from 'react';
+import { FEATURE_KEYS, featureOn } from '../lib/features';
+import { FeaturesModal } from './FeaturesModal';
 import { Navigate } from 'react-router-dom';
 import * as api from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -150,6 +152,7 @@ function AdminDashboard() {
   const [adding, setAdding] = useState(false);
   const [created, setCreated] = useState<CreatedLogin | null>(null);
   const [resetFor, setResetFor] = useState<Restaurant | null>(null);
+  const [featuresFor, setFeaturesFor] = useState<Restaurant | null>(null);
   const [myPassword, setMyPassword] = useState(false);
 
   const email = session?.user.email ?? '';
@@ -413,6 +416,7 @@ function AdminDashboard() {
                     void act(() => api.setRestaurantStatus(r.id, !r.is_active, r.plan_expires_at))
                   }
                   onReset={() => setResetFor(r)}
+                  onFeatures={() => setFeaturesFor(r)}
                 />
               ))}
             </ul>
@@ -434,6 +438,13 @@ function AdminDashboard() {
       {created && <CreatedModal login={created} onClose={() => setCreated(null)} />}
 
       {resetFor && <ResetModal restaurant={resetFor} onClose={() => setResetFor(null)} />}
+      {featuresFor && (
+        <FeaturesModal
+          restaurant={featuresFor}
+          onClose={() => setFeaturesFor(null)}
+          onChanged={() => void reload()}
+        />
+      )}
       {myPassword && <MyPasswordModal email={email} onClose={() => setMyPassword(false)} />}
     </div>
   );
@@ -447,13 +458,16 @@ function RestaurantCard({
   onPlan,
   onToggle,
   onReset,
+  onFeatures,
 }: {
   r: Restaurant;
   tint: string;
   onPlan: (iso: string | null) => void;
   onToggle: () => void;
   onReset: () => void;
+  onFeatures: () => void;
 }) {
+  const offCount = FEATURE_KEYS.filter((k) => !featureOn(r.features, k)).length;
   const kind = kindOf(r);
   const look = KIND_LOOK[kind];
   const dateId = `plan-${r.id}`;
@@ -508,6 +522,24 @@ function RestaurantCard({
           <div className={`h-full rounded-full ${look.bar}`} style={{ width: planBar(r) }} />
         </div>
       </div>
+
+      <button
+        type="button"
+        onClick={onFeatures}
+        aria-label={`${t.featuresButton}: ${r.name}`}
+        className="flex h-[46px] items-center justify-between rounded-[13px] border border-[#E4DDCF] bg-[#FAF7F1] px-4 text-sm font-extrabold text-[#151726] hover:bg-[#F4EEE3]"
+      >
+        <span>⚙ {t.featuresButton}</span>
+        <span
+          className={`rounded-full px-2.5 py-1 text-xs font-black ${
+            offCount ? 'bg-[#FDE8E8] text-[#A3251D]' : 'bg-[#E3F4EA] text-[#1E7A44]'
+          }`}
+        >
+          {offCount
+            ? `${offCount} ${t.featuresOffCount}`
+            : `${FEATURE_KEYS.length}/${FEATURE_KEYS.length}`}
+        </span>
+      </button>
 
       <div className="flex flex-wrap gap-2">
         <button

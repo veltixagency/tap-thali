@@ -3,6 +3,7 @@
  * Supabase *anonymous* login (after the Turnstile bot check) and can only call the
  * customer_* database functions. Prices and totals always come from the database.
  */
+import type { GuestFeatures } from './features';
 import type { InvoiceInfo } from './gst';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { CustomerCategory } from './cart';
@@ -16,6 +17,8 @@ export interface TableInfo {
     logo_url: string | null;
     brand_color: string;
     tax_percent: number;
+    /** Admin feature switches (all four, true/false). Older servers: missing = all on. */
+    features?: GuestFeatures;
   };
   table: { number: number; label: string | null };
   ordering_status: 'open' | 'paused' | 'table_closed' | 'shop_closed';

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { featureOn } from '../lib/features';
 import { GstLines } from './GstLines';
 import { useParams } from 'react-router-dom';
 import {
@@ -222,6 +223,7 @@ export function ParcelPage() {
           parcel={done}
           shop={receiptShop}
           googleReviewUrl={info.restaurant.google_review_url ?? null}
+          ratingsOn={featureOn(info.restaurant.features, 'reviews')}
           canOrder={info.ordering_status === 'open'}
           onRated={(r) =>
             setInfo((i) =>
@@ -531,6 +533,7 @@ function ParcelThanks({
   parcel,
   shop,
   googleReviewUrl,
+  ratingsOn,
   canOrder,
   onRated,
   onOrderAgain,
@@ -538,6 +541,7 @@ function ParcelThanks({
   parcel: Parcel;
   shop: ReceiptRestaurant;
   googleReviewUrl: string | null;
+  ratingsOn: boolean;
   canOrder: boolean;
   onRated: (r: { stars: number; comment: string | null }) => void;
   onOrderAgain: () => void;
@@ -598,15 +602,17 @@ function ParcelThanks({
 
       <ReceiptCard download={() => downloadParcelReceipt(parcel, shop)} />
       <GoogleReviewCard url={googleReviewUrl} />
-      <RateCard
-        mine={parcel.rating ?? null}
-        save={async (stars, comment) => {
-          const r = await rateParcel(parcel.id, stars, comment);
-          onRated(r);
-          return r;
-        }}
-        onSaved={() => undefined}
-      />
+      {ratingsOn && (
+        <RateCard
+          mine={parcel.rating ?? null}
+          save={async (stars, comment) => {
+            const r = await rateParcel(parcel.id, stars, comment);
+            onRated(r);
+            return r;
+          }}
+          onSaved={() => undefined}
+        />
+      )}
       {canOrder && (
         <Button variant="secondary" onClick={onOrderAgain}>
           {t.thanksOrderAgain}

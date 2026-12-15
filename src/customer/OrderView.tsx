@@ -319,7 +319,10 @@ export function OrderView({
   myRating = null,
   onRated,
   googleReviewUrl = null,
+  ratingsOn = true,
 }: {
+  /** Admin switch "Rating + Google review". */
+  ratingsOn?: boolean;
   /** Shop's Google Maps review link (owner setting). Shown after paying. */
   googleReviewUrl?: string | null;
   myRating?: { stars: number; comment: string | null } | null;
@@ -403,7 +406,9 @@ export function OrderView({
           <>
             <ReceiptCard download={() => downloadReceipt(bill, restaurant)} />
             <GoogleReviewCard url={googleReviewUrl} />
-            <RateCard sessionId={bill.id} mine={myRating} onSaved={() => onRated?.()} />
+            {ratingsOn && (
+              <RateCard sessionId={bill.id} mine={myRating} onSaved={() => onRated?.()} />
+            )}
           </>
         )}
         <Progress step={bill.status === 'paid' ? 4 : 3} />

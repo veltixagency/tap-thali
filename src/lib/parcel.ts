@@ -1,4 +1,5 @@
 import type { InvoiceInfo } from './gst';
+import type { GuestFeatures } from './features';
 import type { CustomerCategory } from './cart';
 import { customerDb, ensureCustomerLogin, must } from './customer';
 import { getSupabase } from './supabase';
@@ -56,6 +57,7 @@ export interface ParcelInfo {
     tax_percent: number;
     google_review_url?: string | null;
     parcel_pay_mode?: 'before' | 'pickup';
+    features?: GuestFeatures;
   };
   ordering_status: 'open' | 'paused' | 'shop_closed';
   menu: CustomerCategory[];

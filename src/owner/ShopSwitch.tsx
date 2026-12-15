@@ -16,6 +16,7 @@ export function ShopSwitchSheet({
   accepting,
   parcelAccepting,
   hasParcelQr,
+  parcelFeature = true,
   tables,
   offTables,
   onClose,
@@ -28,6 +29,8 @@ export function ShopSwitchSheet({
   /** Parcel QR ordering on? */
   parcelAccepting: boolean;
   hasParcelQr: boolean;
+  /** Admin switch: parcel orders exist for this restaurant. */
+  parcelFeature?: boolean;
   tables: LiveTable[];
   offTables: string[];
   onClose: () => void;
@@ -121,42 +124,44 @@ export function ShopSwitchSheet({
         </div>
 
         {/* ---------- parcel orders: one small on/off row ---------- */}
-        <div
-          data-testid="parcel-switch"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-3xl bg-surface-2 p-4"
-        >
-          <div className="min-w-0">
-            <p className="flex items-center gap-2 text-base font-extrabold">
-              <span aria-hidden>🛍</span> {t.laneParcel}
-              <span
-                className={`rounded-full px-2 py-0.5 text-[11px] font-extrabold uppercase ${
-                  parcelAccepting ? 'bg-[#e3f4ea] text-[#1e7a44]' : 'bg-[#fde8e8] text-[#a3251d]'
-                }`}
-              >
-                {parcelAccepting ? t.tableOnShort : t.tableOffShort}
-              </span>
-            </p>
-            {!hasParcelQr && <p className="text-sm text-muted">{t.laneParcelNoQr}</p>}
-          </div>
-          <Button
-            variant="secondary"
-            loading={busy === 'parcel'}
-            disabled={busy !== null}
-            aria-pressed={parcelAccepting}
-            onClick={() =>
-              void run(
-                'parcel',
-                async () => {
-                  await api.setParcelAccepting(!parcelAccepting);
-                  onParcelChanged(!parcelAccepting);
-                },
-                parcelAccepting ? t.parcelClosedToast : t.parcelOpenedToast,
-              )
-            }
+        {parcelFeature && (
+          <div
+            data-testid="parcel-switch"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-3xl bg-surface-2 p-4"
           >
-            {parcelAccepting ? t.closeParcel : t.openParcel}
-          </Button>
-        </div>
+            <div className="min-w-0">
+              <p className="flex items-center gap-2 text-base font-extrabold">
+                <span aria-hidden>🛍</span> {t.laneParcel}
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[11px] font-extrabold uppercase ${
+                    parcelAccepting ? 'bg-[#e3f4ea] text-[#1e7a44]' : 'bg-[#fde8e8] text-[#a3251d]'
+                  }`}
+                >
+                  {parcelAccepting ? t.tableOnShort : t.tableOffShort}
+                </span>
+              </p>
+              {!hasParcelQr && <p className="text-sm text-muted">{t.laneParcelNoQr}</p>}
+            </div>
+            <Button
+              variant="secondary"
+              loading={busy === 'parcel'}
+              disabled={busy !== null}
+              aria-pressed={parcelAccepting}
+              onClick={() =>
+                void run(
+                  'parcel',
+                  async () => {
+                    await api.setParcelAccepting(!parcelAccepting);
+                    onParcelChanged(!parcelAccepting);
+                  },
+                  parcelAccepting ? t.parcelClosedToast : t.parcelOpenedToast,
+                )
+              }
+            >
+              {parcelAccepting ? t.closeParcel : t.openParcel}
+            </Button>
+          </div>
+        )}
       </div>
     </Modal>
   );

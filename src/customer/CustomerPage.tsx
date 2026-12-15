@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { featureOn } from '../lib/features';
 import { useParams } from 'react-router-dom';
 import {
   addLine,
@@ -381,6 +382,7 @@ export function CustomerPage() {
   const activeBill =
     bill &&
     (bill.status === 'open' || bill.status === 'bill_requested' || bill.status === 'at_counter');
+  const callOn = featureOn(info.restaurant.features, 'call_waiter'); // admin switch
   // Someone else's bill is running on this table and this phone is not on it.
   const tableBusy =
     !!mine &&
@@ -424,13 +426,17 @@ export function CustomerPage() {
       <Header
         info={info}
         action={
-          <CallButton
-            disabled={!online || mine?.call?.status === 'open' || mine?.call?.status === 'accepted'}
-            onClick={() => {
-              setCallError(null);
-              setCallOpen(true);
-            }}
-          />
+          callOn ? (
+            <CallButton
+              disabled={
+                !online || mine?.call?.status === 'open' || mine?.call?.status === 'accepted'
+              }
+              onClick={() => {
+                setCallError(null);
+                setCallOpen(true);
+              }}
+            />
+          ) : undefined
         }
       />
       {mine?.call && mine.call.status !== 'cancelled' && (
@@ -472,10 +478,15 @@ export function CustomerPage() {
             onOrderMore={() => void doOrderMore()}
             unlocking={unlocking}
             movedToTable={mine?.moved_to_table ?? null}
-            onCallStaff={() => {
-              setCallError(null);
-              setCallOpen(true);
-            }}
+            onCallStaff={
+              callOn
+                ? () => {
+                    setCallError(null);
+                    setCallOpen(true);
+                  }
+                : undefined
+            }
+            ratingsOn={featureOn(info.restaurant.features, 'reviews')}
             myRating={mine?.my_rating ?? null}
             googleReviewUrl={info.google_review_url ?? null}
             onRated={() => void loadMine()}
@@ -488,7 +499,7 @@ export function CustomerPage() {
           callOpen={mine?.call?.status === 'open' || mine?.call?.status === 'accepted'}
           calling={calling}
           onJoin={joinBusyTable}
-          onCallStaff={() => void doCall('waiter', t.busyCallNote)}
+          onCallStaff={callOn ? () => void doCall('waiter', t.busyCallNote) : undefined}
         />
       ) : (
         <>

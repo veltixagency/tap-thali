@@ -21,7 +21,8 @@ export function TableBusy({
   callOpen: boolean;
   calling: boolean;
   onJoin: () => void;
-  onCallStaff: () => void;
+  /** Missing when the restaurant switched "Call waiter" off. */
+  onCallStaff?: () => void;
 }) {
   return (
     <div
@@ -55,9 +56,13 @@ export function TableBusy({
               {t.busyJoin}
             </Button>
           )}
-          <Button block variant="secondary" loading={calling} onClick={onCallStaff}>
-            {finishing || paidHere ? t.busyCallFinishing : t.busyNewGuests}
-          </Button>
+          {onCallStaff ? (
+            <Button block variant="secondary" loading={calling} onClick={onCallStaff}>
+              {finishing || paidHere ? t.busyCallFinishing : t.busyNewGuests}
+            </Button>
+          ) : (
+            <p className="text-sm font-bold text-ink-2">{t.busyAskStaff}</p>
+          )}
           {finishing && !paidHere && (
             <button
               type="button"

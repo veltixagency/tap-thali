@@ -1,4 +1,5 @@
 import { FunctionsHttpError } from '@supabase/supabase-js';
+import type { FeatureKey } from './features';
 import { isNetworkError, readJson, writeJson } from './net';
 import { getSupabase } from './supabase';
 import { slugify } from './validation';
@@ -344,6 +345,17 @@ export async function setRestaurantStatus(
       p_plan_expires_at: planExpiresAt,
     }),
   );
+}
+
+/** Admin: switch one feature on/off for one restaurant. Returns all four switches. */
+export async function setRestaurantFeature(
+  id: string,
+  key: FeatureKey,
+  on: boolean,
+): Promise<Record<FeatureKey, boolean>> {
+  return must(
+    await db().rpc('admin_set_feature', { p_restaurant_id: id, p_key: key, p_on: on }),
+  ) as Record<FeatureKey, boolean>;
 }
 
 /**

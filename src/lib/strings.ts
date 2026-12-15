@@ -927,6 +927,23 @@ export const en = {
   receiptThanksParcel: 'Thank you! Enjoy your meal.',
   receiptFootInvoice: 'Computer generated invoice · Powered by Tap Thali',
   receiptFootBill: 'Computer generated bill · Powered by Tap Thali',
+  // feature switches (admin only)
+  featuresButton: 'Features',
+  busyAskStaff: 'Please tell the staff at the counter.',
+  featuresTitle: 'Features',
+  featuresHelp:
+    'Switched-off features disappear for this restaurant’s owner, staff and guests at once.',
+  featureParcel: 'Parcel orders',
+  featureParcelHelp: 'Parcel QR, parcel board and takeaway ordering.',
+  featureCallWaiter: 'Call waiter',
+  featureCallWaiterHelp: 'Guest buttons to call staff, ask for water, cleaning or cutlery.',
+  featureWifi: 'Guest Wi-Fi card',
+  featureWifiHelp: 'Wi-Fi name and password shown on the menu.',
+  featureReviews: 'Rating + Google review',
+  featureReviewsHelp: 'Stars and the Google review link after paying.',
+  featureOnToast: 'switched on',
+  featureOffToast: 'switched off',
+  featuresOffCount: 'off',
   // parcel orders switch (inside the shop switch popup)
   laneParcel: 'Parcel orders',
   laneParcelNoQr: 'Make your Parcel QR in Tables first.',

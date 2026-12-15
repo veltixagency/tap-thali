@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { featureOn } from '../lib/features';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
 import { formatRupees } from '../lib/format';
@@ -598,7 +599,9 @@ export function LivePage() {
   }, [board, shiftOn]);
 
   // A NEW parcel order or add-on rings too.
-  const parcelPending = parcels.flatMap((p) => p.rounds.filter((r) => r.status === 'pending'));
+  const parcelFeature = featureOn(restaurant.features, 'parcel'); // admin switch
+  const parcelsShown = parcelFeature ? parcels : [];
+  const parcelPending = parcelsShown.flatMap((p) => p.rounds.filter((r) => r.status === 'pending'));
   const seenParcel = useRef<Set<string> | null>(null);
   useEffect(() => {
     const ids = new Set(parcelPending.map((r) => r.id));
@@ -722,7 +725,8 @@ export function LivePage() {
 
   const tables = board?.tables ?? [];
   const accepting = board?.accepting_orders ?? true; // table QR orders
-  const parcelOn = parcelAccepting || !hasParcelQr; // no Parcel QR: nothing to close
+  // no Parcel QR, or parcel switched off by admin: nothing to close
+  const parcelOn = !parcelFeature || parcelAccepting || !hasParcelQr;
   const offTables = board?.off_tables ?? [];
   // At least one table can take orders?
   const tablesOn =
@@ -827,6 +831,7 @@ export function LivePage() {
         accepting={accepting}
         parcelAccepting={parcelAccepting}
         hasParcelQr={hasParcelQr}
+        parcelFeature={parcelFeature}
         onParcelChanged={setParcelAccepting}
         tables={tables}
         offTables={offTables}
@@ -849,7 +854,7 @@ export function LivePage() {
         meta={new Map((board?.pending_meta ?? []).map((m) => [m.id, m]))}
         cancels={cancels}
         kitchen={board?.kitchen ?? []}
-        parcels={parcels}
+        parcels={parcelsShown}
         now={now}
         soundOn={shiftOn}
         canDecideCancel={canDiscount}
@@ -905,7 +910,7 @@ export function LivePage() {
       )}
 
       {/* no Parcel QR yet: one small nudge for the owner */}
-      {isOwner && !hasParcelQr && (
+      {isOwner && parcelFeature && !hasParcelQr && (
         <Link
           to="/owner/tables#parcel-qr"
           className="mb-4 flex items-center justify-between gap-3 rounded-2xl border-2 border-dashed border-[#d9d4fb] bg-[#f7f5ff] p-3 text-[#4b3fb0]"

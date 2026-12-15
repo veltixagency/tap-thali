@@ -20,7 +20,12 @@ const TABLES = [
   { id: 'b', number: 2, session: null },
 ] as unknown as LiveTable[];
 
-function sheet(accepting: boolean, parcelAccepting: boolean, offTables: string[] = []) {
+function sheet(
+  accepting: boolean,
+  parcelAccepting: boolean,
+  offTables: string[] = [],
+  parcelFeature = true,
+) {
   const onChanged = vi.fn();
   const onParcelChanged = vi.fn();
   render(
@@ -30,6 +35,7 @@ function sheet(accepting: boolean, parcelAccepting: boolean, offTables: string[]
         accepting={accepting}
         parcelAccepting={parcelAccepting}
         hasParcelQr
+        parcelFeature={parcelFeature}
         tables={TABLES}
         offTables={offTables}
         onClose={() => undefined}
@@ -93,5 +99,11 @@ describe('ordering popup: tables + a small parcel switch', () => {
     fireEvent.click(screen.getByRole('button', { name: t.openAllTables }));
     await waitFor(() => expect(setAcceptingOrders).toHaveBeenCalledWith(true));
     await waitFor(() => expect(setTablesOrdering).toHaveBeenCalledWith(null, false));
+  });
+
+  it('parcel switched off by admin: no parcel row at all', () => {
+    sheet(true, true, [], false);
+    expect(screen.queryByTestId('parcel-switch')).toBeNull();
+    expect(screen.getByText(t.tablesSwitchTitle)).toBeTruthy();
   });
 });

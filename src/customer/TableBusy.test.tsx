@@ -54,4 +54,10 @@ describe('table busy screen', () => {
     expect(screen.queryByText(t.busyJoin)).toBeNull();
     expect(screen.getByText(t.busyCallFinishing)).toBeTruthy();
   });
+
+  it('call waiter switched off: asks the guest to tell the counter instead', () => {
+    render(<TableBusy finishing={false} callOpen={false} calling={false} onJoin={() => {}} />);
+    expect(screen.queryByText(t.busyNewGuests)).toBeNull();
+    expect(screen.getByText(t.busyAskStaff)).toBeTruthy();
+  });
 });

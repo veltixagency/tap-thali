@@ -1,3 +1,5 @@
+import type { FeatureFlags } from './features';
+
 /** Row shapes the app reads. They mirror the tables in supabase/migrations. */
 
 export interface Restaurant {
@@ -27,6 +29,8 @@ export interface Restaurant {
   /** Printed on every bill. */
   address: string | null;
   phone: string | null;
+  /** Feature switches set by the admin. Only switched-off keys are stored; missing = on. */
+  features?: FeatureFlags;
   created_at: string;
 }
 
