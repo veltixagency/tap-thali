@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import * as api from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { friendlyError } from '../lib/errors';
 import { formatRupees } from '../lib/format';
 import {
   cachedBoard,
@@ -33,7 +31,6 @@ import {
   IconTable,
   IconWallet,
   SkeletonList,
-  useToast,
 } from '../ui';
 import { KitchenBoard } from './KitchenBoard';
 import { useShift } from './shift';
@@ -726,9 +723,13 @@ export function LivePage() {
   const tables = board?.tables ?? [];
   const accepting = board?.accepting_orders ?? true; // table QR orders
   const parcelOn = parcelAccepting || !hasParcelQr; // no Parcel QR: nothing to close
-  const allOpen = accepting && parcelOn;
-  const allClosed = !accepting && !parcelOn;
   const offTables = board?.off_tables ?? [];
+  // At least one table can take orders?
+  const tablesOn =
+    accepting && (tables.length === 0 || tables.some((x) => !offTables.includes(x.id)));
+  const allOpen = accepting && offTables.length === 0 && parcelOn;
+  const allClosed = !tablesOn && !parcelOn;
+  const mostlyOpen = tablesOn && parcelOn; // only some tables off
   const busy = tables.filter((x) => x.session).length;
   const billsAsked = tables.filter((x) => x.session?.status === 'bill_requested').length;
   const running = tables.reduce((sum, x) => sum + (x.session?.grand_total ?? 0), 0);
@@ -769,7 +770,7 @@ export function LivePage() {
               onClick={() => setSwitchOpen(true)}
               data-testid="shop-switch"
               className={`inline-flex min-h-12 items-center gap-2 rounded-2xl px-4 text-sm font-extrabold shadow-card ${
-                allOpen
+                allOpen || mostlyOpen
                   ? 'bg-white text-[#1e7a44]'
                   : allClosed
                     ? 'bg-[#a3251d] text-white'
@@ -779,17 +780,17 @@ export function LivePage() {
               <span
                 aria-hidden
                 className={`h-2.5 w-2.5 rounded-full ${
-                  allOpen ? 'bg-[#1e7a44]' : allClosed ? 'bg-white' : 'bg-[#a3251d]'
+                  allOpen || mostlyOpen ? 'bg-[#1e7a44]' : allClosed ? 'bg-white' : 'bg-[#a3251d]'
                 }`}
               />
-              {allOpen
+              {allOpen || mostlyOpen
                 ? t.switchButtonOpen
                 : allClosed
                   ? t.switchButtonClosed
-                  : !accepting
+                  : !tablesOn
                     ? t.switchTablesOff
                     : t.switchParcelOff}
-              {offTables.length > 0 && accepting && (
+              {offTables.length > 0 && tablesOn && (
                 <span className="rounded-full bg-[#fde8e8] px-2 py-0.5 text-xs text-[#a3251d]">
                   {offTables.length} {t.tableOffBadge}
                 </span>
@@ -820,39 +821,6 @@ export function LivePage() {
           </div>
         </div>
       </section>
-
-      {!allOpen && (
-        <div
-          data-testid="closed-banner"
-          className="mb-3 flex w-full flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#fde8e8] p-3 font-bold text-[#a3251d]"
-        >
-          <span>
-            ⛔ {allClosed ? t.bannerBothOff : !accepting ? t.bannerTablesOff : t.bannerParcelOff}
-          </span>
-          <span className="flex flex-wrap gap-2">
-            {!accepting && (
-              <ReopenButton
-                label={t.openTables}
-                done={t.tablesOpenedToast}
-                onTap={async () => {
-                  await api.setAcceptingOrders(true);
-                  await load();
-                }}
-              />
-            )}
-            {!parcelOn && (
-              <ReopenButton
-                label={t.openParcel}
-                done={t.parcelOpenedToast}
-                onTap={async () => {
-                  await api.setParcelAccepting(true);
-                  setParcelAccepting(true);
-                }}
-              />
-            )}
-          </span>
-        </div>
-      )}
 
       <ShopSwitchSheet
         open={switchOpen}
@@ -1133,7 +1101,7 @@ export function LivePage() {
                             {tbl.label}
                           </span>
                         )}
-                        {st === 'closed' && (
+                        {st === 'closed' && accepting && !switchedOff && (
                           <button
                             type="button"
                             disabled={syncing}
@@ -1270,39 +1238,5 @@ export function LivePage() {
         />
       )}
     </>
-  );
-}
-
-/** Red banner: one tap turns that ordering lane back on. */
-function ReopenButton({
-  label,
-  done,
-  onTap,
-}: {
-  label: string;
-  done: string;
-  onTap: () => Promise<void>;
-}) {
-  const toast = useToast();
-  const [busy, setBusy] = useState(false);
-  return (
-    <button
-      type="button"
-      disabled={busy}
-      onClick={async () => {
-        setBusy(true);
-        try {
-          await onTap();
-          toast.show(done);
-        } catch (e) {
-          toast.show(friendlyError(e), 'error');
-        } finally {
-          setBusy(false);
-        }
-      }}
-      className="min-h-11 shrink-0 rounded-xl bg-white px-3 text-sm font-extrabold text-[#a3251d] disabled:opacity-60"
-    >
-      {busy ? '…' : `▶ ${label}`}
-    </button>
   );
 }

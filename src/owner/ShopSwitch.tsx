@@ -6,11 +6,10 @@ import { t } from '../lib/strings';
 import { Button, Modal, useToast } from '../ui';
 
 /**
- * Ordering switches, opened from the Live page.
- * - Table orders: one tap stops (or starts) new orders from every table QR.
- * - Parcel orders: one tap stops (or starts) new orders from the Parcel QR.
- *   The two are separate. Running bills / parcels can still be paid and finished.
- * - Tables: tap tables to switch ordering off/on, or "Close all" / "Open all".
+ * Ordering switches, opened from the "Shop open / closed" button on the Live page.
+ * - Tables: tap a table to switch its ordering off/on, or "Close all" / "Open all".
+ * - Parcel orders: one small on/off row for the Parcel QR.
+ * Running bills and parcels already ordered can still be paid and finished.
  */
 export function ShopSwitchSheet({
   open,
@@ -24,7 +23,7 @@ export function ShopSwitchSheet({
   onParcelChanged,
 }: {
   open: boolean;
-  /** Table QR ordering on? */
+  /** Old whole-shop table switch. Turning any table on also turns this back on. */
   accepting: boolean;
   /** Parcel QR ordering on? */
   parcelAccepting: boolean;
@@ -38,7 +37,6 @@ export function ShopSwitchSheet({
   const toast = useToast();
   const [busy, setBusy] = useState<string | null>(null);
   const off = new Set(offTables);
-  const running = tables.filter((x) => x.session).length;
 
   async function run(key: string, fn: () => Promise<unknown>, done: string) {
     setBusy(key);
@@ -53,58 +51,15 @@ export function ShopSwitchSheet({
     }
   }
 
+  /** Switching a table ON must also lift the old whole-shop switch, or it stays blocked. */
+  async function tablesOn(ids: string[] | null) {
+    if (!accepting) await api.setAcceptingOrders(true);
+    await api.setTablesOrdering(ids, false);
+  }
+
   return (
     <Modal open={open} sheet onClose={onClose} title={t.switchTitle}>
-      <div className="flex flex-col gap-4">
-        {/* ---------- table orders + parcel orders: one tap each ---------- */}
-        <div className="grid gap-3 sm:grid-cols-2">
-          <LaneCard
-            testId="lane-tables"
-            icon="🍽"
-            title={t.laneTables}
-            on={accepting}
-            help={accepting ? t.laneTablesOnHelp : t.laneTablesOffHelp}
-            extra={accepting && running > 0 ? `${running} ${t.shopRunningBills}` : null}
-            action={accepting ? t.closeTables : t.openTables}
-            busy={busy === 'tables'}
-            disabled={busy !== null}
-            onTap={() =>
-              void run(
-                'tables',
-                () => api.setAcceptingOrders(!accepting),
-                accepting ? t.tablesClosedToast : t.tablesOpenedToast,
-              )
-            }
-          />
-          <LaneCard
-            testId="lane-parcel"
-            icon="🛍"
-            title={t.laneParcel}
-            on={parcelAccepting}
-            help={
-              !hasParcelQr
-                ? t.laneParcelNoQr
-                : parcelAccepting
-                  ? t.laneParcelOnHelp
-                  : t.laneParcelOffHelp
-            }
-            extra={null}
-            action={parcelAccepting ? t.closeParcel : t.openParcel}
-            busy={busy === 'parcel'}
-            disabled={busy !== null}
-            onTap={() =>
-              void run(
-                'parcel',
-                async () => {
-                  await api.setParcelAccepting(!parcelAccepting);
-                  onParcelChanged(!parcelAccepting);
-                },
-                parcelAccepting ? t.parcelClosedToast : t.parcelOpenedToast,
-              )
-            }
-          />
-        </div>
-
+      <div className="flex flex-col gap-3">
         {/* ---------- tables ---------- */}
         <div className="flex flex-col gap-3 rounded-3xl bg-surface-2 p-4">
           <div>
@@ -113,7 +68,8 @@ export function ShopSwitchSheet({
           </div>
           <ul className="grid grid-cols-4 gap-2 sm:grid-cols-6">
             {tables.map((tb) => {
-              const isOff = off.has(tb.id);
+              // When the old whole-shop switch is off, every table counts as off.
+              const isOff = off.has(tb.id) || !accepting;
               return (
                 <li key={tb.id}>
                   <button
@@ -123,7 +79,7 @@ export function ShopSwitchSheet({
                     onClick={() =>
                       void run(
                         tb.id,
-                        () => api.setTablesOrdering([tb.id], !isOff),
+                        () => (isOff ? tablesOn([tb.id]) : api.setTablesOrdering([tb.id], true)),
                         `${t.table} ${tb.number} · ${isOff ? t.tableOnToast : t.tableOffToast}`,
                       )
                     }
@@ -157,76 +113,51 @@ export function ShopSwitchSheet({
               variant="secondary"
               loading={busy === 'allon'}
               disabled={busy !== null}
-              onClick={() =>
-                void run('allon', () => api.setTablesOrdering(null, false), t.allTablesOnToast)
-              }
+              onClick={() => void run('allon', () => tablesOn(null), t.allTablesOnToast)}
             >
               {t.openAllTables}
             </Button>
           </div>
         </div>
+
+        {/* ---------- parcel orders: one small on/off row ---------- */}
+        <div
+          data-testid="parcel-switch"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-3xl bg-surface-2 p-4"
+        >
+          <div className="min-w-0">
+            <p className="flex items-center gap-2 text-base font-extrabold">
+              <span aria-hidden>🛍</span> {t.laneParcel}
+              <span
+                className={`rounded-full px-2 py-0.5 text-[11px] font-extrabold uppercase ${
+                  parcelAccepting ? 'bg-[#e3f4ea] text-[#1e7a44]' : 'bg-[#fde8e8] text-[#a3251d]'
+                }`}
+              >
+                {parcelAccepting ? t.tableOnShort : t.tableOffShort}
+              </span>
+            </p>
+            {!hasParcelQr && <p className="text-sm text-muted">{t.laneParcelNoQr}</p>}
+          </div>
+          <Button
+            variant="secondary"
+            loading={busy === 'parcel'}
+            disabled={busy !== null}
+            aria-pressed={parcelAccepting}
+            onClick={() =>
+              void run(
+                'parcel',
+                async () => {
+                  await api.setParcelAccepting(!parcelAccepting);
+                  onParcelChanged(!parcelAccepting);
+                },
+                parcelAccepting ? t.parcelClosedToast : t.parcelOpenedToast,
+              )
+            }
+          >
+            {parcelAccepting ? t.closeParcel : t.openParcel}
+          </Button>
+        </div>
       </div>
     </Modal>
-  );
-}
-
-/** One ordering lane (tables or parcel): status + a single big button. */
-function LaneCard({
-  testId,
-  icon,
-  title,
-  on,
-  help,
-  extra,
-  action,
-  busy,
-  disabled,
-  onTap,
-}: {
-  testId: string;
-  icon: string;
-  title: string;
-  on: boolean;
-  help: string;
-  extra: string | null;
-  action: string;
-  busy: boolean;
-  disabled: boolean;
-  onTap: () => void;
-}) {
-  return (
-    <div
-      data-testid={testId}
-      className={`flex flex-col gap-3 rounded-3xl p-4 ${on ? 'bg-[#e3f4ea]' : 'bg-[#fde8e8]'}`}
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="text-xs font-extrabold uppercase tracking-wide text-ink-2">
-            <span aria-hidden>{icon}</span> {title}
-          </p>
-          <p className={`text-lg font-extrabold ${on ? 'text-[#1e7a44]' : 'text-[#a3251d]'}`}>
-            {on ? t.laneOn : t.laneOff}
-          </p>
-          <p className="mt-0.5 text-sm text-ink-2">{help}</p>
-        </div>
-        <span
-          aria-hidden
-          className={`mt-1 h-3.5 w-3.5 shrink-0 rounded-full ${
-            on ? 'animate-pulse bg-[#1e7a44]' : 'bg-[#a3251d]'
-          }`}
-        />
-      </div>
-      {extra && <p className="rounded-2xl bg-white/70 p-2.5 text-sm font-semibold">{extra}</p>}
-      <Button
-        block
-        variant={on ? 'danger' : 'primary'}
-        loading={busy}
-        disabled={disabled}
-        onClick={onTap}
-        aria-pressed={on}
-      >
-        {action}
-      </Button>
-    </div>
   );
 }

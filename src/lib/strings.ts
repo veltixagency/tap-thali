@@ -366,7 +366,6 @@ export const en = {
   shopClosedNow: 'Not taking orders',
   shopOpenHelp: 'Guests can order from every table that is on.',
   shopClosedHelp: 'No new orders from any table. Guests can still see the menu and pay their bill.',
-  shopRunningBills: 'tables still have a running bill. They can still pay after you close.',
   closeShop: 'Close shop for orders',
   openShop: 'Open shop for orders',
   shopClosedToast: 'Shop closed for new orders',
@@ -872,29 +871,15 @@ export const en = {
   receiptQty: 'Qty',
   receiptAmount: 'Amount',
   receiptTotalPaid: 'Total paid',
-  // separate switches: table orders / parcel orders
-  laneTables: 'Table orders',
+  // parcel orders switch (inside the shop switch popup)
   laneParcel: 'Parcel orders',
-  laneOn: 'ON · taking orders',
-  laneOff: 'OFF · no new orders',
-  laneTablesOnHelp: 'Guests can order by scanning a table QR.',
-  laneTablesOffHelp: 'Table QR shows the menu only. Running bills can still be paid.',
-  laneParcelOnHelp: 'Guests can order takeaway from the Parcel QR.',
-  laneParcelOffHelp: 'Parcel QR shows the menu only. Parcels already ordered still finish.',
   laneParcelNoQr: 'Make your Parcel QR in Tables first.',
-  closeTables: 'Close table orders',
-  openTables: 'Open table orders',
   closeParcel: 'Close parcel orders',
   openParcel: 'Open parcel orders',
-  tablesClosedToast: 'Table orders closed',
-  tablesOpenedToast: 'Table orders open',
   parcelClosedToast: 'Parcel orders closed',
   parcelOpenedToast: 'Parcel orders open',
   switchTablesOff: 'Tables off',
   switchParcelOff: 'Parcel off',
-  bannerTablesOff: 'Table orders are closed. Guests see the menu only.',
-  bannerParcelOff: 'Parcel orders are closed. Guests see the menu only.',
-  bannerBothOff: 'Shop closed: no new table or parcel orders.',
 } as const;
 
 export type Strings = typeof en;
