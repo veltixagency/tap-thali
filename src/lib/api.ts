@@ -41,7 +41,6 @@ export type RestaurantPatch = Partial<
     Restaurant,
     | 'name'
     | 'logo_url'
-    | 'brand_color'
     | 'upi_id'
     | 'upi_payee_name'
     | 'tax_percent'
@@ -53,6 +52,10 @@ export type RestaurantPatch = Partial<
     | 'guest_wifi_password'
     | 'google_review_url'
     | 'parcel_pay_mode'
+    | 'gst_registered'
+    | 'gstin'
+    | 'address'
+    | 'phone'
   >
 >;
 

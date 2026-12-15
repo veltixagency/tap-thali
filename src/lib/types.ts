@@ -21,6 +21,12 @@ export interface Restaurant {
   google_review_url: string | null;
   /** Parcels: 'before' = pay first, then cooking · 'pickup' = pay at the counter when collecting. */
   parcel_pay_mode: 'before' | 'pickup';
+  /** Registered: bills are a Tax invoice with GSTIN + CGST/SGST. Not registered: GST must be 0. */
+  gst_registered: boolean;
+  gstin: string | null;
+  /** Printed on every bill. */
+  address: string | null;
+  phone: string | null;
   created_at: string;
 }
 

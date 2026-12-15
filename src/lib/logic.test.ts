@@ -69,9 +69,10 @@ describe('add-on group', () => {
 describe('settings', () => {
   const ok = {
     name: 'Spice Garden',
-    brand_color: '#C2410C',
     upi_id: 'spice@okaxis',
     upi_payee_name: '',
+    gst_registered: true,
+    gstin: '21abcde1234f1z5',
     tax_percent: '5',
     strict_mode: false,
     geo_radius_m: '150',
@@ -82,9 +83,23 @@ describe('settings', () => {
   it.each([
     ['upi_id', 'not a upi'],
     ['tax_percent', '40'],
-    ['brand_color', 'orange'],
+    ['gstin', '21ABCDE1234'],
+    ['phone', 'call me'],
+    ['address', 'abc'],
   ])('refuses bad %s', (key, value) => {
     expect(settingsSchema.safeParse({ ...ok, [key]: value }).success).toBe(false);
+  });
+  it('cleans the GSTIN to capitals', () => {
+    expect(settingsSchema.parse(ok).gstin).toBe('21ABCDE1234F1Z5');
+  });
+  it('GST registered needs a GSTIN and a rate above 0', () => {
+    expect(settingsSchema.safeParse({ ...ok, gstin: '' }).success).toBe(false);
+    expect(settingsSchema.safeParse({ ...ok, tax_percent: '0' }).success).toBe(false);
+  });
+  it('not registered: GST becomes 0 and no GSTIN is saved', () => {
+    const v = settingsSchema.parse({ ...ok, gst_registered: false });
+    expect(v.tax_percent).toBe(0);
+    expect(v.gstin).toBeNull();
   });
 });
 

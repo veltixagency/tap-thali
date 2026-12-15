@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Bill } from './customer';
+import type { InvoiceInfo } from './gst';
 import type { Parcel } from './parcel';
 import { parcelReceiptData, receiptData } from './receipt';
 
@@ -98,6 +99,23 @@ const bill: Bill = {
     },
   ],
 };
+const invoice: InvoiceInfo = {
+  no: 'SPI/26-27/000149',
+  at: '2026-12-10T16:11:00Z',
+  gst: true,
+  gstin: '21ABCDE1234F1Z5',
+  rate: 5,
+  state_code: '21',
+  cgst: 10.35,
+  sgst: 10.35,
+  sac: '996331',
+  address: 'Shop 4, Saheed Nagar',
+  phone: '+91 93378 05959',
+  payments: [
+    { method: 'cash', amount: 35 },
+    { method: 'upi', amount: 400 },
+  ],
+};
 const restaurant = {
   name: 'Spice Garden',
   slug: 'spice-garden',
@@ -117,12 +135,43 @@ describe('receipt', () => {
   });
   it('prints the totals the server calculated, never its own maths', () => {
     expect(d.totals.map((r) => `${r.label}: ${r.value}`)).toEqual([
-      'Subtotal: ₹460',
-      'Discount: − ₹46',
-      'Tax (5%): ₹20.70',
+      'Subtotal (2 items): ₹460.00',
+      'Discount: − ₹46.00',
+      'Taxable value: ₹414.00',
+      'CGST @ 2.5%: ₹10.35',
+      'SGST @ 2.5%: ₹10.35',
       'Round off: + ₹0.30',
-      'Total: ₹435',
     ]);
+    expect(d.total).toEqual({ value: '₹435', sub: 'Incl. GST ₹20.70' });
+    expect(d.words).toBe('Rupees Four Hundred Thirty Five only');
+  });
+  it('is a TAX INVOICE with GSTIN, invoice number, place of supply and GST summary', () => {
+    const g = receiptData({ ...bill, invoice }, restaurant);
+    expect(g.title).toBe('TAX INVOICE');
+    expect(g.gstin).toBe('21ABCDE1234F1Z5');
+    expect(g.contact).toBe('Shop 4, Saheed Nagar · +91 93378 05959');
+    expect(g.info[0]).toEqual({ label: 'Invoice no.', value: 'SPI/26-27/000149' });
+    expect(g.info[3]).toEqual({ label: 'Place of supply', value: 'Odisha (21)' });
+    expect(g.gstSummary?.total).toBe('₹20.70');
+    expect(g.payments.map((p) => `${p.label} ${p.value}`)).toEqual(['UPI ₹400.00', 'Cash ₹35.00']);
+    expect(g.hero.paid).toBe('✓ PAID');
+  });
+  it('a shop without GST prints a plain BILL with no tax lines', () => {
+    const plain = receiptData(
+      {
+        ...bill,
+        tax_total: 0,
+        round_off: 0,
+        grand_total: 414,
+        invoice: { ...invoice, gst: false, gstin: null, rate: 0, cgst: 0, sgst: 0, payments: [] },
+      },
+      restaurant,
+    );
+    expect(plain.title).toBe('BILL');
+    expect(plain.gstin).toBeNull();
+    expect(plain.totals.some((r) => r.label.startsWith('CGST'))).toBe(false);
+    expect(plain.gstSummary).toBeNull();
+    expect(plain.total.sub).toBe('No GST charged');
   });
   it('has restaurant, table, bill number, India date and a clean file name', () => {
     expect(d.restaurant).toBe('Spice Garden');
@@ -133,14 +182,21 @@ describe('receipt', () => {
 });
 
 describe('receipt: dine-in vs parcel', () => {
-  it('a table bill is marked DINE-IN with date, time, table and bill boxes', () => {
+  it('a table bill is marked DINE-IN with the table number big and items by round', () => {
     const d = receiptData(bill, restaurant);
     expect(d.kind).toBe('table');
     expect(d.badge).toBe('DINE-IN');
     expect(d.token).toBeNull();
-    expect(d.info.map((i) => i.label)).toEqual(['Date', 'Time', 'Table', 'Bill']);
-    expect(d.info[2].value).toBe('4');
-    expect(d.info[3].value).toBe('#12');
+    expect(d.hero.value).toBe('4');
+    expect(d.hero.side).toBe('Bill #12');
+    expect(d.groups.map((g) => g.title?.split(' · ')[0])).toEqual(['Round 1', 'Round 2']);
+    expect(d.info.map((i) => i.label)).toEqual([
+      'Invoice no.',
+      'Date & time',
+      'Order type',
+      'Payment',
+    ]);
+    expect(d.info[0].value).toBe('#12');
   });
 
   const parcel: Parcel = {
@@ -213,13 +269,16 @@ describe('receipt: dine-in vs parcel', () => {
     expect(d.badge).toBe('PARCEL · TAKEAWAY');
     expect(d.token).toBe(7);
     expect(d.meta).toBe('Token 7');
+    expect(d.hero.value).toBe('P-7');
+    expect(d.hero.side).toBe('Ravi');
     expect(d.lines.map((l) => `${l.qty} × ${l.name}`)).toEqual(['1 × Veg Biryani', '2 × Chai']);
     expect(d.lines[0].extras).toBe('Extra raita');
+    expect(d.lines[1].rate).toBe(25);
     expect(d.info.map((i) => `${i.label}: ${i.value}`)).toEqual([
-      'Date: 12 Dec 2026',
-      expect.stringMatching(/^Time: 2:55/),
-      'Token: #7',
-      'Guest: Ravi',
+      'Invoice no.: P-7',
+      expect.stringMatching(/^Date & time: 12 Dec 2026.*2:54/),
+      'Order type: Takeaway (parcel)',
+      'Payment: —',
     ]);
     expect(d.fileName).toBe('receipt-spice-garden-token-7.png');
   });
@@ -227,10 +286,11 @@ describe('receipt: dine-in vs parcel', () => {
   it('parcel totals: server subtotal + tax per order, total = server paid_total', () => {
     const d = parcelReceiptData(parcel, restaurant);
     expect(d.totals.map((r) => `${r.label}: ${r.value}`)).toEqual([
-      'Subtotal: ₹250',
-      'Tax (5%): ₹12.50',
+      'Taxable value (2 items): ₹250.00',
+      'CGST @ 2.5%: ₹6.25',
+      'SGST @ 2.5%: ₹6.25',
       'Round off: + ₹0.50',
-      'Total: ₹263',
     ]);
+    expect(d.total.value).toBe('₹263');
   });
 });

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { GstLines } from './GstLines';
 import { upiLink } from '../lib/billing';
 import type { CartLine } from '../lib/cart';
 import type { Bill, BillRound } from '../lib/customer';
@@ -47,7 +48,15 @@ export function BillTotals({ bill }: { bill: Bill }) {
       {bill.discount_total > 0 && (
         <Row label={t.discount} value={`− ${formatRupees(bill.discount_total)}`} />
       )}
-      {bill.tax_total > 0 && <Row label={t.tax} value={formatRupees(bill.tax_total)} />}
+      {bill.tax_total > 0 && bill.discount_total > 0 && (
+        <Row label={t.taxableValue} value={formatRupees(bill.subtotal - bill.discount_total)} />
+      )}
+      {bill.tax_total > 0 &&
+        (bill.invoice ? (
+          <GstLines tax={bill.tax_total} rate={bill.invoice.rate} />
+        ) : (
+          <Row label={t.tax} value={formatRupees(bill.tax_total)} />
+        ))}
       {bill.round_off !== 0 && <Row label={t.roundOff} value={formatRupees(bill.round_off)} />}
       <div className="my-1.5 border-t-2 border-dashed border-line" />
       <Row label={t.grandTotal} value={formatRupees(bill.grand_total)} strong />

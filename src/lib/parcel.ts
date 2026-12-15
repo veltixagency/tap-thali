@@ -1,3 +1,4 @@
+import type { InvoiceInfo } from './gst';
 import type { CustomerCategory } from './cart';
 import { customerDb, ensureCustomerLogin, must } from './customer';
 import { getSupabase } from './supabase';
@@ -43,6 +44,8 @@ export interface Parcel {
   rating?: { stars: number; comment: string | null } | null;
   rounds: ParcelRound[];
   upi: { upi_id: string; payee_name: string; amount: number; note: string } | null;
+  /** GST + invoice details (from the database). */
+  invoice?: InvoiceInfo;
 }
 export interface ParcelInfo {
   restaurant: {
@@ -191,4 +194,10 @@ export async function parcelStatus(parcelId: string, status: 'ready' | 'handed' 
   return ok(
     await db().rpc('owner_parcel_status', { p_parcel_id: parcelId, p_status: status }),
   ) as Parcel;
+}
+/** Customer left without paying: block the phone that ordered this parcel (same list as tables). */
+export async function parcelBlockPhone(parcelId: string, reason: string) {
+  return ok(
+    await db().rpc('owner_block_parcel_device', { p_parcel_id: parcelId, p_reason: reason }),
+  );
 }

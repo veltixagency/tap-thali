@@ -13,6 +13,7 @@ import {
   isPayAtPickup,
   parcelCookItems,
   parcelDecide,
+  parcelBlockPhone,
   parcelPaid,
   parcelStage,
   parcelStatus,
@@ -31,6 +32,14 @@ import { CancelCard, InboxCard } from './OrderInbox';
  */
 
 type Meta = Map<string, { guest_no: number; new_phone: boolean }>;
+
+/** Customer left without paying: close the parcel, and block the phone if asked. */
+async function closeLeft(parcelId: string, block: boolean) {
+  await parcelStatus(parcelId, 'closed');
+  if (block) await parcelBlockPhone(parcelId, t.parcelCustomerLeft);
+}
+const leftToast = (tokenNo: number, block: boolean) =>
+  `P-${tokenNo} · ${t.parcelClosed}${block ? ` · ${t.parcelPhoneBlocked}` : ''}`;
 
 export function KitchenBoard({
   orders,
@@ -227,12 +236,8 @@ export function KitchenBoard({
               onPaid={(token, method) =>
                 void run(r.id, () => parcelPaid(r.id, token, method), `P-${p.token_no} · ${t.paid}`)
               }
-              onLeft={() =>
-                void run(
-                  r.id,
-                  () => parcelStatus(p.id, 'closed'),
-                  `P-${p.token_no} · ${t.parcelClosed}`,
-                )
+              onLeft={(block) =>
+                void run(r.id, () => closeLeft(p.id, block), leftToast(p.token_no, block))
               }
             />
           ))}
@@ -343,12 +348,8 @@ export function KitchenBoard({
                       `P-${p.token_no} · ${t.paid}`,
                     )
                   }
-                  onLeft={() =>
-                    void run(
-                      unpaid.id,
-                      () => parcelStatus(p.id, 'closed'),
-                      `P-${p.token_no} · ${t.parcelClosed}`,
-                    )
+                  onLeft={(block) =>
+                    void run(unpaid.id, () => closeLeft(p.id, block), leftToast(p.token_no, block))
                   }
                 />
               );
@@ -589,8 +590,10 @@ function PayCard({
   busy: boolean;
   disabled: boolean;
   onPaid: (token: number, method: 'upi' | 'cash' | 'card') => void;
-  onLeft: () => void;
+  onLeft: (block: boolean) => void;
 }) {
+  const [leaving, setLeaving] = useState(false);
+  const [block, setBlock] = useState(true);
   const [method, setMethod] = useState<'upi' | 'cash' | 'card'>('upi');
   const [token, setToken] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -673,14 +676,51 @@ function PayCard({
               {error}
             </p>
           )}
-          <button
-            type="button"
-            onClick={onLeft}
-            disabled={disabled}
-            className="self-start text-xs font-bold text-muted underline underline-offset-2"
-          >
-            {t.parcelCustomerLeft}
-          </button>
+          {leaving ? (
+            <div
+              data-testid={`parcel-left-${p.token_no}`}
+              className="flex flex-col gap-2 rounded-2xl border-2 border-[#f2b8b5] bg-[#fff6f5] p-2.5"
+            >
+              <p className="text-sm font-extrabold">{t.parcelLeftTitle}</p>
+              <p className="text-xs text-ink-2">{t.parcelLeftHelp}</p>
+              <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl bg-surface px-2.5 text-xs font-bold">
+                <input
+                  type="checkbox"
+                  checked={block}
+                  onChange={(e) => setBlock(e.target.checked)}
+                  className="h-5 w-5 shrink-0 accent-[var(--accent-ui)]"
+                />
+                {t.parcelLeftBlock}
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setLeaving(false)}
+                  disabled={disabled}
+                  className="min-h-11 rounded-xl bg-surface text-xs font-extrabold text-ink"
+                >
+                  {t.cancel}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onLeft(block)}
+                  disabled={disabled}
+                  className="min-h-11 rounded-xl bg-[#a3251d] text-xs font-extrabold text-white disabled:opacity-70"
+                >
+                  {busy ? '…' : t.parcelLeftConfirm}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setLeaving(true)}
+              disabled={disabled}
+              className="self-start text-xs font-bold text-muted underline underline-offset-2"
+            >
+              {t.parcelCustomerLeft}
+            </button>
+          )}
         </>
       ) : (
         <p className="rounded-xl bg-surface-2 p-2 text-xs font-bold">{t.noMoneyRights}</p>

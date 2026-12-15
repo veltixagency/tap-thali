@@ -35,10 +35,10 @@ where u.email in ('admin@demo.test', 'owner@spicegarden.test', 'staff@spicegarde
 insert into public.platform_admins (user_id) values ('00000000-0000-4000-a000-000000000001');
 
 -- ---------- restaurants ----------
-insert into public.restaurants (id, name, slug, upi_id, upi_payee_name, tax_percent, strict_mode, last_bill_no)
+insert into public.restaurants (id, name, slug, upi_id, upi_payee_name, tax_percent, gst_registered, strict_mode, last_bill_no)
 values
-  ('10000000-0000-4000-a000-000000000001', 'Spice Garden', 'spice-garden', 'spicegarden@upi', 'Spice Garden', 5, false, 0),
-  ('10000000-0000-4000-a000-000000000002', 'Chai Point Corner', 'chai-point', 'chaipoint@upi', 'Chai Point', 0, true, 0);
+  ('10000000-0000-4000-a000-000000000001', 'Spice Garden', 'spice-garden', 'spicegarden@upi', 'Spice Garden', 5, true, false, 0),
+  ('10000000-0000-4000-a000-000000000002', 'Chai Point Corner', 'chai-point', 'chaipoint@upi', 'Chai Point', 0, false, true, 0);
 
 insert into public.staff (restaurant_id, user_id, role, display_name, can_discount, can_mark_paid, must_change_password)
 values

@@ -572,7 +572,11 @@ export function CustomerPage() {
               <span className="text-base font-extrabold">
                 {count} {count === 1 ? t.itemCount : t.itemsCount} · {formatRupees(cartTotal(cart))}
               </span>
-              <span className="text-xs font-medium text-white/65">{t.taxNoteShort}</span>
+              {info.restaurant.tax_percent > 0 && (
+                <span className="text-xs font-medium text-white/65">
+                  {t.plusGst} {info.restaurant.tax_percent}% · {t.gstOnBillShort}
+                </span>
+              )}
             </span>
             <span className="inline-flex items-center gap-1 text-sm font-extrabold text-[#ffb21e]">
               {t.viewCart}

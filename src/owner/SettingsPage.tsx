@@ -21,6 +21,7 @@ import {
 } from '../ui';
 import { useOwner } from './OwnerLayout';
 import { BlockedSection } from './BlockedSection';
+import { GstCard } from './GstCard';
 import { AlertSoundCard, SecurityCard, SettingsCard } from './SettingsBits';
 import { StaffSection } from './StaffSection';
 
@@ -30,7 +31,10 @@ export function SettingsPage() {
   const { session } = useAuth();
   const [form, setForm] = useState({
     name: restaurant.name,
-    brand_color: restaurant.brand_color,
+    address: restaurant.address ?? '',
+    phone: restaurant.phone ?? '',
+    gst_registered: restaurant.gst_registered ?? false,
+    gstin: restaurant.gstin ?? '',
     upi_id: restaurant.upi_id ?? '',
     upi_payee_name: restaurant.upi_payee_name ?? '',
     tax_percent: String(restaurant.tax_percent),
@@ -135,6 +139,7 @@ export function SettingsPage() {
       ? [
           { id: 'restaurant', label: t.restaurantSection },
           { id: 'payment', label: t.paymentSection },
+          { id: 'gst', label: t.gstSection },
           { id: 'ordering', label: t.orderingSection },
           { id: 'wifi', label: t.wifiSection },
           { id: 'reviews', label: t.reviewSection },
@@ -229,7 +234,7 @@ export function SettingsPage() {
                     error={errors.name}
                     maxLength={80}
                   />
-                  <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
                     <div className="flex items-center gap-3 rounded-2xl bg-surface-2 p-3">
                       {logo ? (
                         <img src={logo} alt="" className="h-14 w-14 rounded-xl object-cover" />
@@ -258,33 +263,30 @@ export function SettingsPage() {
                         onChange={(e) => void onLogo(e.target.files?.[0])}
                       />
                     </div>
-                    <div className="flex items-center gap-3 rounded-2xl bg-surface-2 p-3">
-                      <input
-                        type="color"
-                        aria-label={t.brandColor}
-                        value={
-                          /^#[0-9a-fA-F]{6}$/.test(form.brand_color) ? form.brand_color : '#E8590C'
-                        }
-                        onChange={(e) => set('brand_color', e.target.value.toUpperCase())}
-                        className="h-14 w-14 shrink-0 cursor-pointer rounded-xl border-0 bg-transparent p-0"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <Input
-                          label={t.brandColor}
-                          value={form.brand_color}
-                          onChange={(e) => set('brand_color', e.target.value)}
-                          error={errors.brand_color}
-                          maxLength={7}
-                        />
-                      </div>
-                    </div>
+                    <Input
+                      label={t.shopPhone}
+                      inputMode="tel"
+                      autoComplete="tel"
+                      value={form.phone}
+                      maxLength={20}
+                      onChange={(e) => set('phone', e.target.value)}
+                      error={errors.phone}
+                    />
                   </div>
+                  <Input
+                    label={t.shopAddress}
+                    help={t.shopAddressHelp}
+                    value={form.address}
+                    maxLength={200}
+                    autoComplete="street-address"
+                    onChange={(e) => set('address', e.target.value)}
+                    error={errors.address}
+                  />
                   {errors.logo && (
                     <p role="alert" className="text-sm font-medium text-danger">
                       {errors.logo}
                     </p>
                   )}
-                  <p className="-mt-1 text-sm text-muted">{t.brandColorHelp}</p>
                 </div>
               </SettingsCard>
 
@@ -313,16 +315,6 @@ export function SettingsPage() {
                       maxLength={60}
                     />
                   </div>
-                  <div className="w-40">
-                    <Input
-                      label={t.taxPercent}
-                      inputMode="decimal"
-                      value={form.tax_percent}
-                      onChange={(e) => set('tax_percent', e.target.value)}
-                      error={errors.tax_percent}
-                    />
-                  </div>
-                  <p className="-mt-2 text-sm text-muted">{t.taxHelp}</p>
                   <fieldset className="rounded-2xl bg-surface-2 p-4">
                     <legend className="sr-only">{t.parcelPayTitle}</legend>
                     <p aria-hidden className="mb-3 font-bold">
@@ -366,6 +358,19 @@ export function SettingsPage() {
                   </fieldset>
                 </div>
               </SettingsCard>
+
+              <GstCard
+                registered={form.gst_registered}
+                gstin={form.gstin}
+                rate={form.tax_percent}
+                errors={errors}
+                onRegistered={(v) => {
+                  set('gst_registered', v);
+                  if (v && Number(form.tax_percent) <= 0) set('tax_percent', '5');
+                }}
+                onGstin={(v) => set('gstin', v)}
+                onRate={(v) => set('tax_percent', v)}
+              />
 
               <SettingsCard
                 id="ordering"

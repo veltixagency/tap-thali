@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { GstLines } from './GstLines';
 import { useParams } from 'react-router-dom';
 import {
   addLine,
@@ -494,6 +495,15 @@ function ParcelStatus({
                 <span className="tabular-nums">{formatRupees(i.line_total)}</span>
               </p>
             ))}
+            {r.tax_total > 0 && (
+              <div className="mt-1 border-t border-dashed border-line pt-1">
+                <p className="flex justify-between text-sm text-ink-2">
+                  <span>{t.taxableValue}</span>
+                  <span className="tabular-nums">{formatRupees(r.subtotal)}</span>
+                </p>
+                <GstLines tax={r.tax_total} rate={parcel.invoice?.rate ?? 0} className="text-sm" />
+              </div>
+            )}
             <p className="mt-1 flex justify-between font-extrabold">
               <span>{t.total}</span>
               <span className="tabular-nums">{formatRupees(r.total)}</span>

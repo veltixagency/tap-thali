@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { cleanGstin, GSTIN_RE } from './gst';
 import { t } from './strings';
 
 /** Form schemas. The database checks the same rules again (never trust only the browser). */
@@ -59,53 +60,86 @@ export const optionSchema = z.object({
   price: money,
 });
 
-export const settingsSchema = z.object({
-  name: z.string().trim().min(2, t.nameRequired).max(80),
-  brand_color: z.string().regex(/^#[0-9A-Fa-f]{6}$/, t.colorInvalid),
-  upi_id: z
+const optionalText = (max: number) =>
+  z
     .string()
     .trim()
-    .transform((v) => (v === '' ? null : v))
-    .refine(
-      (v) => v === null || /^[A-Za-z0-9._-]{2,64}@[A-Za-z0-9.-]{2,64}$/.test(v),
-      t.upiInvalid,
+    .max(max)
+    .optional()
+    .transform((v) => (v ? v : null));
+
+export const settingsSchema = z
+  .object({
+    name: z.string().trim().min(2, t.nameRequired).max(80),
+    address: optionalText(200).refine((v) => v === null || v.length >= 5, t.addressInvalid),
+    phone: optionalText(20).refine(
+      (v) => v === null || /^\+?[0-9][0-9 -]{6,18}[0-9]$/.test(v),
+      t.phoneInvalid,
     ),
-  upi_payee_name: z
-    .string()
-    .trim()
-    .max(60)
-    .transform((v) => (v === '' ? null : v)),
-  tax_percent: z.coerce.number({ error: t.taxInvalid }).min(0, t.taxInvalid).max(28, t.taxInvalid),
-  strict_mode: z.boolean(),
-  geo_radius_m: z.coerce.number().int().min(20).max(5000),
-  guest_wifi_name: z
-    .string()
-    .trim()
-    .max(40)
-    .optional()
-    .transform((v) => (v ? v : null)),
-  guest_wifi_password: z
-    .string()
-    .trim()
-    .max(63)
-    .optional()
-    .transform((v) => (v ? v : null)),
-  google_review_url: z
-    .string()
-    .trim()
-    .max(500)
-    .optional()
-    .transform((v) => (v ? v : null))
-    .refine((v) => v === null || isGoogleReviewUrl(v), t.googleReviewInvalid),
-  parcel_pay_mode: z.enum(['before', 'pickup']).default('before'),
-});
+    gst_registered: z.boolean().default(false),
+    gstin: z
+      .string()
+      .optional()
+      .transform((v) => (v ? cleanGstin(v) : null)),
+    upi_id: z
+      .string()
+      .trim()
+      .transform((v) => (v === '' ? null : v))
+      .refine(
+        (v) => v === null || /^[A-Za-z0-9._-]{2,64}@[A-Za-z0-9.-]{2,64}$/.test(v),
+        t.upiInvalid,
+      ),
+    upi_payee_name: z
+      .string()
+      .trim()
+      .max(60)
+      .transform((v) => (v === '' ? null : v)),
+    tax_percent: z.coerce
+      .number({ error: t.taxInvalid })
+      .min(0, t.taxInvalid)
+      .max(28, t.taxInvalid),
+    strict_mode: z.boolean(),
+    geo_radius_m: z.coerce.number().int().min(20).max(5000),
+    guest_wifi_name: z
+      .string()
+      .trim()
+      .max(40)
+      .optional()
+      .transform((v) => (v ? v : null)),
+    guest_wifi_password: z
+      .string()
+      .trim()
+      .max(63)
+      .optional()
+      .transform((v) => (v ? v : null)),
+    google_review_url: z
+      .string()
+      .trim()
+      .max(500)
+      .optional()
+      .transform((v) => (v ? v : null))
+      .refine((v) => v === null || isGoogleReviewUrl(v), t.googleReviewInvalid),
+    parcel_pay_mode: z.enum(['before', 'pickup']).default('before'),
+  })
+  .superRefine((v, ctx) => {
+    if (!v.gst_registered) return;
+    if (!v.gstin) ctx.addIssue({ code: 'custom', path: ['gstin'], message: t.gstinNeeded });
+    else if (!GSTIN_RE.test(v.gstin))
+      ctx.addIssue({ code: 'custom', path: ['gstin'], message: t.gstinInvalid });
+    if (v.tax_percent <= 0)
+      ctx.addIssue({ code: 'custom', path: ['tax_percent'], message: t.gstRateNeeded });
+  })
+  // not registered: no GST, no GSTIN (the database refuses anything else)
+  .transform((v) => (v.gst_registered ? v : { ...v, tax_percent: 0, gstin: null }));
 
 /** Same rule as the database: an https link on a Google domain (google.com, maps.app.goo.gl, g.page …). */
 export function isGoogleReviewUrl(v: string): boolean {
   return (
     v.length >= 12 &&
     v.length <= 500 &&
-    /^https:\/\/([a-z0-9-]+\.)*(google\.[a-z]{2,3}(\.[a-z]{2})?|goo\.gl|g\.page|g\.co)(\/\S*)?$/.test(v)
+    /^https:\/\/([a-z0-9-]+\.)*(google\.[a-z]{2,3}(\.[a-z]{2})?|goo\.gl|g\.page|g\.co)(\/\S*)?$/.test(
+      v,
+    )
   );
 }
 

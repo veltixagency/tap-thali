@@ -3,6 +3,7 @@
  * Supabase *anonymous* login (after the Turnstile bot check) and can only call the
  * customer_* database functions. Prices and totals always come from the database.
  */
+import type { InvoiceInfo } from './gst';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { CustomerCategory } from './cart';
 import { parsePublicEnv } from './env';
@@ -79,6 +80,8 @@ export interface Bill {
     amount: number;
     note: string;
   } | null;
+  /** GST + invoice details (from the database). Older cached bills may not have it. */
+  invoice?: InvoiceInfo;
 }
 export type CallKind = 'waiter' | 'water' | 'clean' | 'cutlery';
 export interface StaffCall {

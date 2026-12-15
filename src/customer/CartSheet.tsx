@@ -1,4 +1,5 @@
 import { cartTotal, lineTotal, NAME_MAX, NOTE_MAX, type CartLine } from '../lib/cart';
+import { gstShortLabel } from '../lib/gst';
 import { formatRupees } from '../lib/format';
 import { t } from '../lib/strings';
 import { Button, Input, Modal, Stepper, Textarea, VegMark } from '../ui';
@@ -82,7 +83,11 @@ export function CartSheet({
               {formatRupees(total)}
             </span>
           </div>
-          {taxPercent > 0 && <p className="-mt-3 text-sm text-muted">{t.taxNote}</p>}
+          {taxPercent > 0 && (
+            <p className="-mt-3 text-sm text-muted">
+              {t.gstNote} {gstShortLabel(taxPercent)}
+            </p>
+          )}
           <Input
             label={t.yourName}
             value={name}
