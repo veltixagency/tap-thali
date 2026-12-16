@@ -4,12 +4,16 @@ import { isNetworkError, readJson, writeJson } from './net';
 import { getSupabase } from './supabase';
 import { slugify } from './validation';
 import type {
+  BillingCycle,
   Category,
   DiningTable,
   MenuData,
   MenuItem,
   ModifierGroup,
   ModifierOption,
+  Plan,
+  PlanId,
+  PlanPricing,
   Restaurant,
   StaffRow,
 } from './types';
@@ -321,6 +325,61 @@ export async function removeStaff(userId: string) {
 }
 
 // ---------------- platform admin ----------------
+export async function fetchPlans(): Promise<Plan[]> {
+  return must(await db().from('plans').select('*').order('sort_order'));
+}
+
+export async function fetchPlanPricing(): Promise<PlanPricing> {
+  return must(await db().from('plan_pricing').select('*').single());
+}
+
+/** Admin: plan, billing and extra tables for one restaurant. New tables are made at once. */
+export async function adminSetPlan(
+  id: string,
+  planId: PlanId,
+  cycle: BillingCycle,
+  extraTables: number,
+): Promise<Restaurant> {
+  return must(
+    await db().rpc('admin_set_plan', {
+      p_restaurant_id: id,
+      p_plan_id: planId,
+      p_billing_cycle: cycle,
+      p_extra_tables: extraTables,
+    }),
+  ) as Restaurant;
+}
+
+/** Admin: payment received → one more month (or year) from today or the current end date. */
+export async function adminRenewPlan(id: string): Promise<{ plan_expires_at: string }> {
+  return must(await db().rpc('admin_renew_plan', { p_restaurant_id: id })) as {
+    plan_expires_at: string;
+  };
+}
+
+/** Admin: edit a plan template. Restaurants on it follow at once. */
+export async function adminSavePlan(plan: Plan): Promise<void> {
+  must(
+    await db().rpc('admin_save_plan', {
+      p_plan_id: plan.id,
+      p_price_month: plan.price_month,
+      p_price_year: plan.price_year,
+      p_tables_included: plan.tables_included,
+      p_features: plan.features,
+    }),
+  );
+}
+
+export async function adminSavePlanPricing(p: PlanPricing): Promise<void> {
+  must(
+    await db().rpc('admin_save_plan_pricing', {
+      p_extra_table_month: p.extra_table_month,
+      p_extra_table_year: p.extra_table_year,
+      p_setup_fee: p.setup_fee,
+    }),
+  );
+}
+
 export async function fetchAllRestaurants(): Promise<Restaurant[]> {
   return must(await db().from('restaurants').select('*').order('created_at', { ascending: false }));
 }

@@ -42,6 +42,7 @@ const MESSAGES: Record<string, string> = {
   UNDO_WINDOW_OVER: 'Undo time is over. The owner can reopen the bill.',
   TABLE_HAS_NEW_SESSION: 'A new bill already started on this table.',
   TABLE_HAS_OPEN_SESSION: 'This table has an open bill.',
+  TABLE_LIMIT: 'That is more tables than your plan has. Ask Tap Thali for more tables.',
   DELETE_NOT_ALLOWED: "History can't be deleted.",
   EMAIL_IN_USE: 'This email already has a login.',
   OWNER_NOT_FOUND: 'This restaurant has no owner login.',

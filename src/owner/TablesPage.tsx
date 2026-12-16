@@ -8,6 +8,7 @@ import { t } from '../lib/strings';
 import type { DiningTable } from '../lib/types';
 import { useAsync } from '../lib/useAsync';
 import { tableCountSchema } from '../lib/validation';
+import { whatsAppLink } from '../lib/plans';
 import {
   Badge,
   Button,
@@ -49,12 +50,21 @@ export function TablesPage() {
   if (error || !tables) return <ErrorState onRetry={() => void reload()} />;
 
   const origin = window.location.origin;
+  const limit = restaurant.table_limit ?? 200;
+  const atLimit = activeCount >= limit;
+  const askLink = whatsAppLink(
+    `${t.tablesAskMessage} ${restaurant.name} (/${restaurant.slug}). ${activeCount} ${t.tablesLimitOf} ${limit} ${t.tablesUsed}.`,
+  );
 
   async function applyCount(e: FormEvent) {
     e.preventDefault();
     const parsed = tableCountSchema.safeParse(count ?? activeCount);
     if (!parsed.success) {
-      setCountError('1 – 200');
+      setCountError(`1 – ${limit}`);
+      return;
+    }
+    if (parsed.data > limit) {
+      setCountError(`${t.tablesLimitOf} ${limit}: ${t.tablesLimitReached}`);
       return;
     }
     setCountError(null);
@@ -116,6 +126,38 @@ export function TablesPage() {
             </Button>
             <p className="basis-full text-sm text-muted">{t.tableCountHelp}</p>
           </form>
+          <div className="mt-4 flex flex-col gap-2 border-t border-line pt-4">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-sm font-bold">
+                {activeCount} {t.tablesLimitOf} {limit} {t.tablesUsed}
+              </span>
+              <span className="text-xs font-bold text-muted">{t.planTableLimit}</span>
+            </div>
+            <div
+              className="h-2 overflow-hidden rounded-full bg-surface-2"
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={limit}
+              aria-valuenow={activeCount}
+              aria-label={t.planTableLimit}
+            >
+              <div
+                className={`h-full rounded-full ${atLimit ? 'bg-[#E5A100]' : 'bg-primary'}`}
+                style={{
+                  width: `${Math.min(100, Math.round((activeCount / Math.max(1, limit)) * 100))}%`,
+                }}
+              />
+            </div>
+            {atLimit && <p className="text-sm text-muted">{t.tablesLimitReached}</p>}
+            <a
+              href={askLink}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex min-h-11 items-center justify-center rounded-xl bg-surface-2 px-4 text-sm font-bold hover:opacity-80"
+            >
+              {t.tablesAskMore}
+            </a>
+          </div>
         </Card>
       )}
 

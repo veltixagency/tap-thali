@@ -1,12 +1,15 @@
 import { useMemo, useState, type CSSProperties, type FormEvent } from 'react';
 import { FEATURE_KEYS, featureOn } from '../lib/features';
 import { FeaturesModal } from './FeaturesModal';
+import { PlanModal } from './PlanModal';
+import { PlansModal } from './PlansModal';
+import { billFor, inr, planOf } from '../lib/plans';
 import { Navigate } from 'react-router-dom';
 import * as api from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { friendlyError } from '../lib/errors';
 import { t } from '../lib/strings';
-import type { Restaurant } from '../lib/types';
+import type { Plan, PlanPricing, Restaurant } from '../lib/types';
 import { useAsync } from '../lib/useAsync';
 import { fieldErrors, restaurantSchema } from '../lib/validation';
 import {
@@ -37,6 +40,12 @@ const LIGHT_DOODLES: CSSProperties = {
   backgroundSize: '340px 320px',
 };
 const TINTS = ['#FFD9B8', '#FFE7A3', '#CFE8FF', '#F3D3D0', '#D8F0DA', '#E6DCFF'];
+
+const PLAN_PILL: Record<Plan['id'], string> = {
+  basic: 'bg-[#E5F5EA] text-[#14643A]',
+  standard: 'bg-[#FFE9D6] text-[#8A3D06]',
+  premium: 'bg-[#EDE9FE] text-[#5B21B6]',
+};
 
 /* ---------- plan status ---------- */
 
@@ -147,6 +156,11 @@ function AdminDashboard() {
   const { session, signOut } = useAuth();
   const toast = useToast();
   const { data, error, loading, reload } = useAsync(api.fetchAllRestaurants, []);
+  const planData = useAsync(() => Promise.all([api.fetchPlans(), api.fetchPlanPricing()]), []);
+  const plans = planData.data?.[0] ?? [];
+  const pricing = planData.data?.[1] ?? null;
+  const [planFor, setPlanFor] = useState<Restaurant | null>(null);
+  const [plansOpen, setPlansOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [adding, setAdding] = useState(false);
@@ -315,25 +329,49 @@ function AdminDashboard() {
               </h1>
               <p className="m-0 text-base text-[#B9BCCB]">{t.adminHeroSub}</p>
             </div>
-            <button
-              type="button"
-              onClick={() => setAdding(true)}
-              className="inline-flex h-[54px] items-center gap-2.5 rounded-2xl bg-[#FF7A1A] px-6 text-[15px] font-black text-[#11121D] shadow-[0_10px_26px_rgba(255,122,26,0.35)] hover:bg-[#FF8A33]"
-            >
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.8"
-                strokeLinecap="round"
-                aria-hidden="true"
+            <div className="flex flex-wrap gap-2.5">
+              <button
+                type="button"
+                onClick={() => setPlansOpen(true)}
+                disabled={!pricing}
+                className="inline-flex h-[54px] items-center gap-2.5 rounded-2xl border border-white/15 bg-white/[0.06] px-5 text-[15px] font-black text-white hover:bg-white/10 disabled:opacity-50"
               >
-                <path d="M12 5v14M5 12h14" />
-              </svg>
-              {t.addRestaurant}
-            </button>
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z" />
+                  <circle cx="7.5" cy="7.5" r="1.5" />
+                </svg>
+                {t.plansButton}
+              </button>
+              <button
+                type="button"
+                onClick={() => setAdding(true)}
+                className="inline-flex h-[54px] items-center gap-2.5 rounded-2xl bg-[#FF7A1A] px-6 text-[15px] font-black text-[#11121D] shadow-[0_10px_26px_rgba(255,122,26,0.35)] hover:bg-[#FF8A33]"
+              >
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.8"
+                  strokeLinecap="round"
+                  aria-hidden="true"
+                >
+                  <path d="M12 5v14M5 12h14" />
+                </svg>
+                {t.addRestaurant}
+              </button>
+            </div>
           </div>
 
           <div className="flex flex-wrap gap-3.5">
@@ -417,6 +455,9 @@ function AdminDashboard() {
                   }
                   onReset={() => setResetFor(r)}
                   onFeatures={() => setFeaturesFor(r)}
+                  plans={plans}
+                  pricing={pricing}
+                  onManagePlan={() => setPlanFor(r)}
                 />
               ))}
             </ul>
@@ -445,6 +486,27 @@ function AdminDashboard() {
           onChanged={() => void reload()}
         />
       )}
+      {planFor && pricing && plans.length > 0 && (
+        <PlanModal
+          restaurant={planFor}
+          plans={plans}
+          pricing={pricing}
+          onClose={() => setPlanFor(null)}
+          onChanged={() => void reload()}
+        />
+      )}
+      {plansOpen && pricing && (
+        <PlansModal
+          plans={plans}
+          pricing={pricing}
+          restaurants={list}
+          onClose={() => setPlansOpen(false)}
+          onChanged={() => {
+            void planData.reload();
+            void reload();
+          }}
+        />
+      )}
       {myPassword && <MyPasswordModal email={email} onClose={() => setMyPassword(false)} />}
     </div>
   );
@@ -459,6 +521,9 @@ function RestaurantCard({
   onToggle,
   onReset,
   onFeatures,
+  plans,
+  pricing,
+  onManagePlan,
 }: {
   r: Restaurant;
   tint: string;
@@ -466,7 +531,13 @@ function RestaurantCard({
   onToggle: () => void;
   onReset: () => void;
   onFeatures: () => void;
+  plans: Plan[];
+  pricing: PlanPricing | null;
+  onManagePlan: () => void;
 }) {
+  const plan = planOf(r, plans);
+  const extra = r.extra_tables ?? 0;
+  const bill = plan && pricing ? billFor(plan, pricing, r.billing_cycle ?? 'monthly', extra) : null;
   const offCount = FEATURE_KEYS.filter((k) => !featureOn(r.features, k)).length;
   const kind = kindOf(r);
   const look = KIND_LOOK[kind];
@@ -521,6 +592,50 @@ function RestaurantCard({
         <div className="h-2 overflow-hidden rounded-full bg-[#ECE5D8]">
           <div className={`h-full rounded-full ${look.bar}`} style={{ width: planBar(r) }} />
         </div>
+      </div>
+
+      <div className="flex flex-col gap-3 rounded-[18px] border border-[#F0EADF] bg-[#FAF7F1] p-4">
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-xs font-black tracking-[0.06em] text-[#5B6072] uppercase">
+            {t.planSection}
+          </span>
+          <span
+            className={`rounded-full px-2.5 py-1 text-xs font-black ${PLAN_PILL[plan?.id ?? 'basic']}`}
+          >
+            {plan?.name ?? t.planBasic} ·{' '}
+            {(r.billing_cycle ?? 'monthly') === 'yearly' ? t.planYearly : t.planMonthly}
+          </span>
+        </div>
+        <div className="flex items-end justify-between gap-3">
+          <div className="flex flex-col">
+            <span className="text-[13px] font-bold text-[#5B6072]">{t.planTables}</span>
+            <span className="text-lg font-black">
+              {plan?.tables_included ?? '–'} {t.planTablesIn}
+              {extra > 0 && (
+                <span className="text-[#B4500A]">
+                  {' '}
+                  + {extra} {t.planTablesExtra}
+                </span>
+              )}{' '}
+              = {r.table_limit ?? '–'}
+            </span>
+          </div>
+          {bill && (
+            <span className="text-lg font-black">
+              {inr(bill.total)}
+              <span className="text-sm text-[#5B6072]">{bill.per}</span>
+            </span>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={onManagePlan}
+          disabled={!plan || !pricing}
+          aria-label={`${t.planManage}: ${r.name}`}
+          className="h-11 rounded-xl border border-[#FFC9A0] bg-white text-sm font-extrabold text-[#8A3D06] hover:bg-[#FFF6EE] disabled:opacity-50"
+        >
+          {t.planManage}
+        </button>
       </div>
 
       <button

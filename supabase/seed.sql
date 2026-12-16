@@ -40,6 +40,10 @@ values
   ('10000000-0000-4000-a000-000000000001', 'Spice Garden', 'spice-garden', 'spicegarden@upi', 'Spice Garden', 5, true, false, 0),
   ('10000000-0000-4000-a000-000000000002', 'Chai Point Corner', 'chai-point', 'chaipoint@upi', 'Chai Point', 0, false, true, 0);
 
+-- Demo restaurants run on Premium, so every feature is on for tests and local dev.
+update public.restaurants set plan_id = 'premium';
+select app_private.recompute_plan(id) from public.restaurants;
+
 insert into public.staff (restaurant_id, user_id, role, display_name, can_discount, can_mark_paid, must_change_password)
 values
   ('10000000-0000-4000-a000-000000000001', '00000000-0000-4000-a000-000000000002', 'owner', 'Owner', true, true, true),

@@ -31,9 +31,40 @@ export interface Restaurant {
   phone: string | null;
   /** Feature switches set by the admin. Only switched-off keys are stored; missing = on. */
   features?: FeatureFlags;
+  /** Plan set by the admin (Basic / Standard / Premium). */
+  plan_id?: PlanId;
+  billing_cycle?: BillingCycle;
+  /** Paid tables on top of the plan's tables. */
+  extra_tables?: number;
+  /** Most tables the owner can switch on (plan tables + extra tables). */
+  table_limit?: number;
+  /** Admin's per-restaurant differences from the plan's features. */
+  feature_overrides?: FeatureFlags;
   /** Design of the printed / downloaded table QR cards. Older rows may not have it yet. */
   qr_style?: QrStyle;
   created_at: string;
+}
+
+export type PlanId = 'basic' | 'standard' | 'premium';
+export type BillingCycle = 'monthly' | 'yearly';
+
+/** A plan template (admin → Plans & prices). */
+export interface Plan {
+  id: PlanId;
+  name: string;
+  sort_order: number;
+  price_month: number;
+  price_year: number;
+  tables_included: number;
+  /** Only switched-off keys are stored; missing = on. */
+  features: FeatureFlags;
+}
+
+/** Prices that are the same for every plan. */
+export interface PlanPricing {
+  extra_table_month: number;
+  extra_table_year: number;
+  setup_fee: number;
 }
 
 /** Table QR card designs the owner can pick. */
