@@ -156,6 +156,11 @@ export async function setCouponActive(id: string, on: boolean): Promise<void> {
   must(await db().rpc('owner_set_coupon_active', { p_coupon_id: id, p_on: on }));
 }
 
+/** Owner: one use per phone (on) or repeat use allowed (off). */
+export async function setCouponOnce(id: string, on: boolean): Promise<void> {
+  must(await db().rpc('owner_set_coupon_once', { p_coupon_id: id, p_on: on }));
+}
+
 /** Staff: take a guest's coupon off a table bill. */
 export async function removeCouponFromBill(sessionId: string): Promise<void> {
   must(await db().rpc('owner_remove_coupon', { p_session_id: sessionId }));

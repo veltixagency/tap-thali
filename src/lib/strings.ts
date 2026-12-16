@@ -802,6 +802,13 @@ export const en = {
   offerMaxUses: 'Total uses allowed',
   offerMaxUsesHelp: 'Empty = no limit',
   offerPerPhone: 'Uses per phone',
+  offerOnce: 'Once per phone',
+  offerOnceHelp:
+    'On = each phone can use this code only one time (best to bring new customers). Off = regular customers can use it on every visit.',
+  offerOnceShort: '1 time per phone',
+  offerRepeatShort: 'Repeat use allowed',
+  offerOnceOn: 'Now each phone can use it only once',
+  offerOnceOff: 'Regular customers can now use it again',
   offerShowCode: 'Show the code on the menu banner',
   offerShowCodeHelp: 'Off = guests only get it from you (poster, staff, WhatsApp).',
   offerGuestSees: 'Guest will see',

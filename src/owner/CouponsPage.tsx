@@ -8,6 +8,7 @@ import {
   randomCode,
   saveCoupon,
   setCouponActive,
+  setCouponOnce,
   type Coupon,
   type CouponInput,
   type CouponStatus,
@@ -107,6 +108,20 @@ export function CouponsPage() {
     requestAnimationFrame(() =>
       formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
     );
+  }
+
+  async function toggleOnce(c: Coupon) {
+    const on = c.per_device === 0;
+    setBusy(c.id);
+    try {
+      await setCouponOnce(c.id, on);
+      toast.show(on ? t.offerOnceOn : t.offerOnceOff);
+      await reload();
+    } catch (e) {
+      toast.show(friendlyError(e), 'error');
+    } finally {
+      setBusy(null);
+    }
   }
 
   async function toggle(c: Coupon) {
@@ -216,7 +231,12 @@ export function CouponsPage() {
                           : c.scope === 'table'
                             ? t.offerTableOnly
                             : t.offerParcelOnly}{' '}
-                        · {c.per_device}/{t.offerPerPhone.toLowerCase()}
+                        ·{' '}
+                        {c.per_device === 0
+                          ? t.offerRepeatShort
+                          : c.per_device === 1
+                            ? t.offerOnceShort
+                            : `${c.per_device}/${t.offerPerPhone.toLowerCase()}`}
                       </span>
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line/60 pt-3">
@@ -225,10 +245,20 @@ export function CouponsPage() {
                         {t.offerGiven} <b className="text-ink">{formatRupees(c.given)}</b>
                       </span>
                       {isOwner && (
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <Button variant="secondary" onClick={() => open({ ...c })}>
                             {t.edit}
                           </Button>
+                          {st !== 'ended' && (
+                            <div className="w-44 rounded-xl bg-surface-2 px-3">
+                              <Toggle
+                                label={t.offerOnce}
+                                checked={c.per_device > 0}
+                                disabled={busy === c.id}
+                                onChange={() => void toggleOnce(c)}
+                              />
+                            </div>
+                          )}
                           {st !== 'ended' && (
                             <div className="w-28">
                               <Toggle
@@ -322,7 +352,7 @@ function CouponForm({
   const [cap, setCap] = useState(start.max_discount === null ? '' : String(start.max_discount));
   const [min, setMin] = useState(String(start.min_bill));
   const [uses, setUses] = useState(start.max_uses === null ? '' : String(start.max_uses));
-  const [perPhone, setPerPhone] = useState(String(start.per_device));
+  const [once, setOnce] = useState(start.per_device > 0);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState<'on' | 'off' | null>(null);
 
@@ -358,7 +388,7 @@ function CouponForm({
         max_discount: c.kind === 'percent' ? num(cap) : null,
         min_bill: Number(min) || 0,
         max_uses: num(uses),
-        per_device: Math.min(20, Math.max(1, Number(perPhone) || 1)),
+        per_device: once ? Math.max(1, start.per_device) : 0,
         is_active: on,
       });
       toast.show(t.offerSaved);
@@ -498,13 +528,9 @@ function CouponForm({
           value={uses}
           onChange={(e) => setUses(e.target.value.replace(/\D/g, ''))}
         />
-        <Input
-          label={t.offerPerPhone}
-          inputMode="numeric"
-          value={perPhone}
-          onChange={(e) => setPerPhone(e.target.value.replace(/\D/g, '').slice(0, 2))}
-        />
       </div>
+
+      <Toggle label={t.offerOnce} description={t.offerOnceHelp} checked={once} onChange={setOnce} />
 
       <Toggle
         label={t.offerShowCode}

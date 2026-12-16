@@ -1,7 +1,7 @@
 -- Festival coupons: the database decides every discount; switched off / used up / spam is refused.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(16);
+select plan(20);
 
 create schema tests;
 grant usage on schema tests to anon, authenticated, service_role;
@@ -75,6 +75,26 @@ select public.customer_place_order('demo-spice-garden-table-02',
   '[{"item_id":"30000000-0000-4000-a000-000000000004","qty":2}]', 'cp-key-00000002');
 select is(public.customer_apply_coupon('demo-spice-garden-table-02', 'DIWALI20') ->> 'error', 'COUPON_ALREADY_USED',
           'one use per phone');
+reset role;
+
+-- owner switches "once per phone" off: regular customers can use it again
+select tests.act_as('00000000-0000-4000-a000-000000000002');
+select public.owner_set_coupon_once(tests.v('cp')::uuid, false);
+reset role;
+select is((select per_device from public.coupons where id = tests.v('cp')::uuid), 0, 'once-per-phone switched off');
+select tests.act_as('c0000000-0000-4000-a000-000000000001');
+select is((public.customer_apply_coupon('demo-spice-garden-table-02', 'DIWALI20') ->> 'ok')::boolean, true,
+          'same phone can use it again when the switch is off');
+reset role;
+-- switch back on: the second use comes off the unpaid bill at once
+select tests.act_as('00000000-0000-4000-a000-000000000002');
+select public.owner_set_coupon_once(tests.v('cp')::uuid, true);
+reset role;
+select is((select coupon_note from public.table_sessions s
+            join public.tables t on t.id = s.table_id
+           where t.qr_token = 'demo-spice-garden-table-02' and s.status = 'open'), 'COUPON_ALREADY_USED',
+          'switching it back on removes the repeat use from the unpaid bill');
+select tests.act_as('c0000000-0000-4000-a000-000000000001');
 select count(public.customer_apply_coupon('demo-spice-garden-table-02', 'NOPE' || g)) from generate_series(1, 8) g;
 select is(public.customer_apply_coupon('demo-spice-garden-table-02', 'DIWALI20') ->> 'error', 'TOO_MANY_TRIES',
           'guessing codes makes the phone wait');
@@ -87,6 +107,8 @@ select throws_ok($$ update public.table_sessions set coupon_discount = 999 $$, '
 select is((select count(*) from public.coupons), 0::bigint, 'guest cannot read coupons');
 select throws_ok(format($$ select public.owner_set_coupon_active(%L, false) $$, tests.v('cp')), 'P0001', 'NOT_ALLOWED',
                  'guest cannot switch offers');
+select throws_ok(format($$ select public.owner_set_coupon_once(%L, false) $$, tests.v('cp')), 'P0001', 'NOT_ALLOWED',
+                 'guest cannot change the per-phone rule');
 reset role;
 
 -- Basic plan: coupons are off
