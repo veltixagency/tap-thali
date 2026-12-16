@@ -11,6 +11,7 @@ export { MenuPage } from './MenuPage';
 export { TablesPage } from './TablesPage';
 export { PrintQrPage } from './PrintQrPage';
 export { SettingsPage } from './SettingsPage';
+export { CouponsPage } from './CouponsPage';
 
 export function PasswordRoute() {
   const { staff } = useAuth();

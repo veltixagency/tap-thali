@@ -285,17 +285,21 @@ export function parcelReceiptData(p: Parcel, r: ReceiptRestaurant): ReceiptData 
   const lines = groups.flatMap((g) => g.lines);
   const sub = paid.reduce((s, x) => s + cents(x.subtotal), 0) / 100;
   const tax = paid.reduce((s, x) => s + cents(x.tax_total), 0) / 100;
-  const roundOff = (cents(p.paid_total) - cents(sub) - cents(tax)) / 100;
+  const off = Number(p.coupon_paid ?? 0);
+  const roundOff = (cents(p.paid_total) - cents(sub) + cents(off) - cents(tax)) / 100;
 
   const c = common(p.invoice, r, tax);
   const totals: ReceiptRow[] = [
     {
-      label: `${c.gst ? t.taxableValue : t.subtotal} (${lines.length} ${t.receiptItems})`,
+      label: `${c.gst && off === 0 ? t.taxableValue : t.subtotal} (${lines.length} ${t.receiptItems})`,
       value: inr2(sub),
     },
-    ...gstRows(c, tax),
-    ...roundOffRow(roundOff),
   ];
+  if (off > 0) {
+    totals.push({ label: t.couponLine, value: `− ${inr2(off)}`, tone: 'green' });
+    if (c.gst) totals.push({ label: t.taxableValue, value: inr2((cents(sub) - cents(off)) / 100) });
+  }
+  totals.push(...gstRows(c, tax), ...roundOffRow(roundOff));
 
   const lastPaid =
     paid

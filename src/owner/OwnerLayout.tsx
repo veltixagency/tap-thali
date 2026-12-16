@@ -4,6 +4,7 @@ import { fetchRestaurant } from '../lib/api';
 import { listenToRestaurantStatus } from '../lib/live';
 import { isNetworkError, readJson, useOnline, writeJson } from '../lib/net';
 import { useAuth } from '../lib/auth';
+import { featureOn } from '../lib/features';
 import { t } from '../lib/strings';
 import type { Restaurant, StaffRow } from '../lib/types';
 import { useAsync } from '../lib/useAsync';
@@ -13,6 +14,7 @@ import { useOwnerSync } from './useSync';
 import {
   ErrorState,
   IconChart,
+  IconStar,
   IconGrid,
   IconHistory,
   IconLogout,
@@ -59,6 +61,7 @@ const NAV: TabItem[] = [
   { to: '/owner/tables', label: t.navTables, icon: <IconQr /> },
   { to: '/owner/history', label: t.navHistory, icon: <IconHistory />, mobile: false },
   { to: '/owner/analytics', label: t.navAnalytics, icon: <IconChart />, mobile: false },
+  { to: '/owner/offers', label: t.navOffers, icon: <IconStar />, mobile: false },
   { to: '/owner/settings', label: t.navSettings, icon: <IconUser /> },
 ];
 
@@ -263,7 +266,9 @@ function OwnerShell() {
         <OfflineBanner />
         <div className="flex min-h-dvh">
           <TabBar
-            items={NAV}
+            items={NAV.filter(
+              (i) => i.to !== '/owner/offers' || featureOn(restaurant.features, 'coupons'),
+            )}
             label={t.ownerNav}
             top={<Brand />}
             bottom={<SideCard />}

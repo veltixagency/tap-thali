@@ -83,6 +83,7 @@ const PrintQrPage = lazyNamed(owner, 'PrintQrPage');
 const SettingsPage = lazyNamed(owner, 'SettingsPage');
 const HistoryPage = lazyNamed(owner, 'HistoryPage');
 const AnalyticsPage = lazyNamed(owner, 'AnalyticsPage');
+const CouponsPage = lazyNamed(owner, 'CouponsPage');
 
 function Load({ children }: { children: ReactNode }) {
   return (
@@ -196,6 +197,14 @@ const routes = [
         element: (
           <Load>
             <AnalyticsPage />
+          </Load>
+        ),
+      },
+      {
+        path: 'offers',
+        element: (
+          <Load>
+            <CouponsPage />
           </Load>
         ),
       },

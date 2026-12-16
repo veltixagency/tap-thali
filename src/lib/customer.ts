@@ -1,3 +1,4 @@
+import type { BillCoupon } from './coupons';
 /**
  * Everything the customer's phone does. Customers have no account: each phone gets a
  * Supabase *anonymous* login (after the Turnstile bot check) and can only call the
@@ -85,6 +86,8 @@ export interface Bill {
   } | null;
   /** GST + invoice details (from the database). Older cached bills may not have it. */
   invoice?: InvoiceInfo;
+  /** Festival coupon on this bill (or why it was taken off). Worked out by the database. */
+  coupon?: BillCoupon | null;
 }
 export type CallKind = 'waiter' | 'water' | 'clean' | 'cutlery';
 export interface StaffCall {

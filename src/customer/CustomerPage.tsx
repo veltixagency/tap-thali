@@ -38,6 +38,8 @@ import { CartSheet } from './CartSheet';
 import { ItemSheet } from './ItemSheet';
 import { CallButton, CallSheet, CallStatus } from './CallStaff';
 import { MenuList } from './MenuList';
+import { CouponBox } from './CouponBox';
+import { OfferBanner, useOffers } from './OfferBanner';
 import { OrderView } from './OrderView';
 import { TableBusy } from './TableBusy';
 
@@ -141,6 +143,10 @@ export function CustomerPage() {
     void loadTable();
     void loadMine();
   }, [loadTable, loadMine]);
+
+  // festival offers: shown only while the owner has one on and running (re-checked every 20 s)
+  const couponsOn = !!info && featureOn(info.restaurant.features, 'coupons');
+  const { offers } = useOffers(token, 'table', couponsOn);
 
   // refresh on a timer, when the tab comes back and when the internet returns
   useEffect(() => {
@@ -467,6 +473,21 @@ export function CustomerPage() {
           )}
           <OrderView
             bill={bill}
+            couponSlot={
+              bill &&
+              couponsOn &&
+              (bill.status === 'open' ||
+                bill.status === 'bill_requested' ||
+                bill.status === 'at_counter') ? (
+                <CouponBox
+                  token={token}
+                  kind="table"
+                  coupon={bill.coupon}
+                  offers={offers}
+                  onChanged={loadMine}
+                />
+              ) : null
+            }
             restaurant={info.restaurant}
             queued={queued?.lines ?? null}
             cancelling={cancelling}
@@ -542,6 +563,7 @@ export function CustomerPage() {
               </span>
             </button>
           )}
+          <OfferBanner offers={offers} />
           <MenuList
             menu={info.menu}
             cart={cart}

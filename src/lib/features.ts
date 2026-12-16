@@ -6,10 +6,10 @@
  */
 import { t } from './strings';
 
-export const FEATURE_KEYS = ['parcel', 'call_waiter', 'wifi', 'reviews'] as const;
+export const FEATURE_KEYS = ['parcel', 'call_waiter', 'wifi', 'reviews', 'coupons'] as const;
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
 
-/** What the guest phone receives: all four, always true/false. */
+/** What the guest phone receives: every key, always true/false. */
 export type GuestFeatures = Record<FeatureKey, boolean>;
 
 /** Raw column from restaurants (owner/admin): only switched-off keys are present. */
@@ -28,4 +28,5 @@ export const FEATURE_INFO: Record<FeatureKey, { label: string; help: string }> =
   call_waiter: { label: t.featureCallWaiter, help: t.featureCallWaiterHelp },
   wifi: { label: t.featureWifi, help: t.featureWifiHelp },
   reviews: { label: t.featureReviews, help: t.featureReviewsHelp },
+  coupons: { label: t.featureCoupons, help: t.featureCouponsHelp },
 };

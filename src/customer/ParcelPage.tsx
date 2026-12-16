@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { featureOn } from '../lib/features';
 import { GstLines } from './GstLines';
 import { useParams } from 'react-router-dom';
@@ -33,6 +33,8 @@ import { Button, EmptyState, Skeleton } from '../ui';
 import { CartSheet } from './CartSheet';
 import { ItemSheet } from './ItemSheet';
 import { MenuList } from './MenuList';
+import { CouponBox } from './CouponBox';
+import { OfferBanner, useOffers } from './OfferBanner';
 import { RateCard } from './RateCard';
 import { GoogleReviewCard, ReceiptCard } from './ThankYou';
 
@@ -89,6 +91,8 @@ export function ParcelPage() {
 
   const parcel = info?.parcel ?? null;
   const live = parcel && parcel.status !== 'handed' && parcel.status !== 'closed';
+  const couponsOn = !!info && featureOn(info.restaurant.features, 'coupons');
+  const { offers } = useOffers(qrToken, 'parcel', couponsOn);
   // collected in the last 3 hours (server decides): the thank-you screen
   const done = !live ? (info?.last_parcel ?? null) : null;
 
@@ -235,6 +239,18 @@ export function ParcelPage() {
       ) : view === 'status' && parcel ? (
         <ParcelStatus
           parcel={parcel}
+          couponSlot={
+            couponsOn &&
+            parcel.rounds.some((r) => r.status === 'pending' || r.status === 'accepted') ? (
+              <CouponBox
+                token={qrToken}
+                kind="parcel"
+                coupon={parcel.coupon}
+                offers={offers}
+                onChanged={load}
+              />
+            ) : null
+          }
           onMenu={() => setView('menu')}
           onCancel={async (roundId) => {
             try {
@@ -258,6 +274,7 @@ export function ParcelPage() {
               {t.parcelToken} {parcel.token_no}
             </button>
           )}
+          <OfferBanner offers={offers} />
           <MenuList
             menu={info.menu}
             cart={cart}
@@ -337,7 +354,9 @@ function ParcelStatus({
   onMenu,
   onCancel,
   error,
+  couponSlot = null,
 }: {
+  couponSlot?: ReactNode;
   parcel: Parcel;
   onMenu: () => void;
   onCancel: (roundId: string) => void;
@@ -474,44 +493,64 @@ function ParcelStatus({
         </div>
       )}
 
+      {couponSlot}
+
       <ul className="flex flex-col gap-2 rounded-3xl bg-surface p-4 shadow-card">
-        {visible.map((r) => (
-          <li key={r.id} className="text-[15px]">
-            <p className="mb-1 flex justify-between text-xs font-extrabold uppercase text-muted">
-              <span>{r.round_no > 1 ? `${t.parcelAddOn} ${r.round_no}` : t.parcelOrder}</span>
-              <span>
-                {r.status === 'paid'
-                  ? `✓ ${t.paid}`
-                  : r.status === 'accepted'
-                    ? pickup
-                      ? t.parcelUnpaid
-                      : t.parcelStepPay
-                    : t.parcelStepOrdered}
-              </span>
-            </p>
-            {r.items.map((i) => (
-              <p key={i.id} className="flex justify-between">
+        {visible.map((r) => {
+          const off =
+            parcel.coupon?.code && parcel.coupon.round_id === r.id
+              ? Number(parcel.coupon.discount ?? 0)
+              : 0;
+          return (
+            <li key={r.id} className="text-[15px]">
+              <p className="mb-1 flex justify-between text-xs font-extrabold uppercase text-muted">
+                <span>{r.round_no > 1 ? `${t.parcelAddOn} ${r.round_no}` : t.parcelOrder}</span>
                 <span>
-                  {i.qty} × {i.name}
+                  {r.status === 'paid'
+                    ? `✓ ${t.paid}`
+                    : r.status === 'accepted'
+                      ? pickup
+                        ? t.parcelUnpaid
+                        : t.parcelStepPay
+                      : t.parcelStepOrdered}
                 </span>
-                <span className="tabular-nums">{formatRupees(i.line_total)}</span>
               </p>
-            ))}
-            {r.tax_total > 0 && (
-              <div className="mt-1 border-t border-dashed border-line pt-1">
-                <p className="flex justify-between text-sm text-ink-2">
-                  <span>{t.taxableValue}</span>
-                  <span className="tabular-nums">{formatRupees(r.subtotal)}</span>
+              {r.items.map((i) => (
+                <p key={i.id} className="flex justify-between">
+                  <span>
+                    {i.qty} × {i.name}
+                  </span>
+                  <span className="tabular-nums">{formatRupees(i.line_total)}</span>
                 </p>
-                <GstLines tax={r.tax_total} rate={parcel.invoice?.rate ?? 0} className="text-sm" />
-              </div>
-            )}
-            <p className="mt-1 flex justify-between font-extrabold">
-              <span>{t.total}</span>
-              <span className="tabular-nums">{formatRupees(r.total)}</span>
-            </p>
-          </li>
-        ))}
+              ))}
+              {off > 0 && (
+                <p className="mt-1 flex justify-between border-t border-dashed border-line pt-1 font-extrabold text-success">
+                  <span>
+                    {t.couponLine} {parcel.coupon?.code}
+                  </span>
+                  <span className="tabular-nums">− {formatRupees(off)}</span>
+                </p>
+              )}
+              {r.tax_total > 0 && (
+                <div className="mt-1 border-t border-dashed border-line pt-1">
+                  <p className="flex justify-between text-sm text-ink-2">
+                    <span>{t.taxableValue}</span>
+                    <span className="tabular-nums">{formatRupees(r.subtotal - off)}</span>
+                  </p>
+                  <GstLines
+                    tax={r.tax_total}
+                    rate={parcel.invoice?.rate ?? 0}
+                    className="text-sm"
+                  />
+                </div>
+              )}
+              <p className="mt-1 flex justify-between font-extrabold">
+                <span>{t.total}</span>
+                <span className="tabular-nums">{formatRupees(r.total)}</span>
+              </p>
+            </li>
+          );
+        })}
       </ul>
 
       {pending && (

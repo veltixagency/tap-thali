@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { GstLines } from './GstLines';
 import { upiLink } from '../lib/billing';
 import type { CartLine } from '../lib/cart';
@@ -42,11 +42,19 @@ function Row({ label, value, strong }: { label: string; value: string; strong?: 
 }
 
 export function BillTotals({ bill }: { bill: Bill }) {
+  const coupon = bill.coupon?.code ? Number(bill.coupon.discount ?? 0) : 0;
+  const other = Math.max(0, bill.discount_total - coupon);
   return (
     <div className="flex flex-col gap-0.5">
       <Row label={t.subtotal} value={formatRupees(bill.subtotal)} />
-      {bill.discount_total > 0 && (
-        <Row label={t.discount} value={`− ${formatRupees(bill.discount_total)}`} />
+      {other > 0 && <Row label={t.discount} value={`− ${formatRupees(other)}`} />}
+      {coupon > 0 && (
+        <div className="flex justify-between text-[15px] font-extrabold text-success">
+          <span>
+            {t.couponLine} {bill.coupon?.code}
+          </span>
+          <span className="tabular-nums">− {formatRupees(coupon)}</span>
+        </div>
       )}
       {bill.tax_total > 0 && bill.discount_total > 0 && (
         <Row label={t.taxableValue} value={formatRupees(bill.subtotal - bill.discount_total)} />
@@ -320,7 +328,10 @@ export function OrderView({
   onRated,
   googleReviewUrl = null,
   ratingsOn = true,
+  couponSlot = null,
 }: {
+  /** Coupon box (only passed while the bill is open and offers are allowed). */
+  couponSlot?: ReactNode;
   /** Admin switch "Rating + Google review". */
   ratingsOn?: boolean;
   /** Shop's Google Maps review link (owner setting). Shown after paying. */
@@ -503,6 +514,8 @@ export function OrderView({
       )}
 
       {rounds.length > 0 && <Rounds rounds={rounds} onAskCancel={onAskCancel} />}
+
+      {couponSlot}
 
       {bill && hasAccepted && (
         <div className="guest-up relative overflow-hidden rounded-3xl border border-line/70 bg-surface p-4 shadow-card">

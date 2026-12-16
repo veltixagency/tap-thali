@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { BillTotals } from '../customer/OrderView';
+import { removeCouponFromBill } from '../lib/coupons';
 import { useAuth } from '../lib/auth';
 import { fetchOwnerBill, istTime, type OwnerBill } from '../lib/billing';
 import { friendlyError } from '../lib/errors';
@@ -251,6 +252,32 @@ export function BillSheet({
               </li>
             ))}
           </ul>
+        )}
+
+        {bill.coupon?.code && (
+          <div className="flex items-center justify-between gap-2 rounded-2xl bg-success-soft px-3 py-2 text-[15px]">
+            <span className="min-w-0">
+              <span aria-hidden>{bill.coupon.emoji} </span>
+              <b>{bill.coupon.code}</b>
+              <span className="text-sm text-muted"> · {bill.coupon.name}</span>
+            </span>
+            {open && canDiscount && (
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await removeCouponFromBill(sessionId);
+                    await load();
+                  } catch (e) {
+                    setError(e);
+                  }
+                }}
+                className="min-h-10 shrink-0 rounded-xl bg-surface px-3 text-xs font-extrabold text-danger"
+              >
+                {t.couponStaffRemove}
+              </button>
+            )}
+          </div>
         )}
 
         <BillTotals bill={bill} />

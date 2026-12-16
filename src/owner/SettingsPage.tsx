@@ -1,4 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { featureOn } from '../lib/features';
 import * as api from '../lib/api';
 import { friendlyError } from '../lib/errors';
@@ -160,6 +161,24 @@ export function SettingsPage() {
   return (
     <>
       <PageHeader title={t.settingsTitle} />
+
+      {featureOn(restaurant.features, 'coupons') && (
+        <Link
+          to="/owner/offers"
+          className="mb-4 flex items-center gap-3 rounded-3xl border border-line/60 bg-surface p-4 shadow-card md:hidden"
+        >
+          <span
+            aria-hidden
+            className="grid size-11 place-items-center rounded-2xl bg-primary-soft text-xl"
+          >
+            🎉
+          </span>
+          <span className="flex-1 text-[15px] font-extrabold">{t.offersTitle}</span>
+          <span aria-hidden className="text-xl text-muted">
+            ›
+          </span>
+        </Link>
+      )}
 
       {/* ---------- top card: who / which restaurant / plan ---------- */}
       <div className="owner-hero relative mb-5 flex flex-wrap items-center gap-4 overflow-hidden rounded-[1.75rem] p-5 md:p-6">

@@ -1,3 +1,4 @@
+import type { BillCoupon } from './coupons';
 import type { InvoiceInfo } from './gst';
 import type { GuestFeatures } from './features';
 import type { CustomerCategory } from './cart';
@@ -47,6 +48,10 @@ export interface Parcel {
   upi: { upi_id: string; payee_name: string; amount: number; note: string } | null;
   /** GST + invoice details (from the database). */
   invoice?: InvoiceInfo;
+  /** Festival coupon on the latest order round (or why it was taken off). */
+  coupon?: BillCoupon | null;
+  /** Coupon discount on rounds already paid (for the receipt). */
+  coupon_paid?: number;
 }
 export interface ParcelInfo {
   restaurant: {
