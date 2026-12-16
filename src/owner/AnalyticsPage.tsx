@@ -26,11 +26,21 @@ import {
   AreaChart,
   ColumnChart,
   CountUp,
-  RankList,
   StackBar,
   useEntered,
   type Point,
 } from './analyticsCharts';
+import {
+  ChannelSplit,
+  MoneyByMethod,
+  QuickLook,
+  TableHeat,
+  TopDishes,
+  type Insight,
+  type InsightId,
+} from './analyticsCards';
+import { featureOn } from '../lib/features';
+import { useOwner } from './OwnerLayout';
 
 type Period = 'today' | '7' | '30' | 'month';
 
@@ -51,7 +61,6 @@ function previous(from: string, to: string): [string, string] {
 
 const inr = (n: number) => formatRupees(Math.round(n));
 const whole = (n: number) => String(Math.round(n));
-const pct = (n: number) => `${Math.round(n * 100)}%`;
 
 function hourLabel(h: number) {
   return `${h % 12 === 0 ? 12 : h % 12}${h < 12 ? 'am' : 'pm'}`;
@@ -142,6 +151,7 @@ function Kpi({
   );
 }
 
+// MiniTile: small extra numbers under the KPIs
 function MiniTile({ label, value, bad }: { label: string; value: string; bad?: boolean }) {
   return (
     <div className="flex items-center justify-between gap-2 rounded-2xl border border-line/60 bg-surface px-3.5 py-3 shadow-sm">
@@ -269,7 +279,11 @@ function RatingsCard({ r }: { r: RatingsReport }) {
 
 /** Owner analytics. Every number is computed by the database (owner_analytics) in India time. */
 export function AnalyticsPage() {
+  const { restaurant } = useOwner();
   const [period, setPeriod] = useState<Period>('today');
+  const [focus, setFocus] = useState<InsightId | null>(null);
+  const [dish, setDish] = useState<string | null>(null);
+  const [table, setTable] = useState<number | null>(null);
   const [from, to] = range(period);
   const { data, error, loading, reload } = useAsync<{
     now: Analytics;
@@ -334,37 +348,79 @@ export function AnalyticsPage() {
     (best, x) => (!best || x.orders > best.orders ? x : best),
     null,
   );
-  const insights: { icon: ReactNode; label: string; value: string }[] = d
+  const best = d?.top_items[0];
+  const topTable = d?.by_table[0];
+  const margin = d && d.sales > 0 ? Math.round((d.profit / d.sales) * 100) : null;
+  const discountRate = d && d.subtotal > 0 ? Math.round((d.discounts / d.subtotal) * 100) : null;
+  const insights: Insight[] = d
     ? [
         {
-          icon: <IconClock size={18} />,
+          id: 'hour',
+          icon: <IconClock size={20} />,
           label: t.insightPeak,
           value: peak ? `${hourLabel(peak.hour)} · ${peak.orders} ${t.ordersWord}` : '—',
+          sub: period === 'today' ? t.insightSeeChart : t.insightWhat,
+          explain: peak ? `${t.explainPeak1} ${hourLabel(peak.hour)}. ${t.explainPeak2}` : t.noData,
+          color: '#ff9f0a',
         },
         {
-          icon: <IconDish size={18} />,
+          id: 'dish',
+          icon: <IconDish size={20} />,
           label: t.insightBest,
-          value: d.top_items[0] ? `${d.top_items[0].name} · ${d.top_items[0].qty}` : '—',
+          value: best ? `${best.name} · ${best.qty}` : '—',
+          sub: t.insightSeeDishes,
+          explain: best
+            ? `${best.name} ${t.explainBest1} ${best.qty} ${t.explainBest2} ${inr(best.sales)}. ${t.explainBest3}`
+            : t.noData,
+          color: '#e0453c',
         },
         {
-          icon: <IconTable size={18} />,
+          id: 'table',
+          icon: <IconTable size={20} />,
           label: t.insightTable,
-          value: d.by_table[0]
-            ? `${t.table} ${d.by_table[0].table_number} · ${inr(d.by_table[0].sales)}`
-            : '—',
+          value: topTable ? `${t.table} ${topTable.table_number} · ${inr(topTable.sales)}` : '—',
+          sub: t.insightSeeTables,
+          explain: topTable
+            ? `${t.table} ${topTable.table_number} ${t.explainTable1} ${inr(topTable.sales)}, ${t.explainTable2}`
+            : t.noData,
+          color: '#1c64b5',
         },
         {
-          icon: <IconWallet size={18} />,
+          id: 'margin',
+          icon: <IconWallet size={20} />,
           label: t.insightMargin,
-          value: d.sales > 0 ? pct(d.profit / d.sales) : '—',
+          value: margin !== null ? `${margin}%` : '—',
+          sub: t.insightWhat,
+          explain:
+            d.items_missing_cost > 0 || margin === null
+              ? t.explainMarginNoCost
+              : `${t.explainMargin1} ₹${margin} ${t.explainMargin2}`,
+          color: '#1e7a44',
         },
         {
-          icon: <IconChart size={18} />,
+          id: 'discount',
+          icon: <IconChart size={20} />,
           label: t.insightDiscount,
-          value: d.subtotal > 0 ? pct(d.discounts / d.subtotal) : '—',
+          value: discountRate !== null ? `${discountRate}%` : '—',
+          sub: t.insightWhat,
+          explain:
+            d.discounts > 0
+              ? `${t.explainDiscount1} ${inr(d.discounts)} (${discountRate}%) ${t.explainDiscount2}`
+              : t.explainDiscountNone,
+          color: '#7c3aed',
         },
       ]
     : [];
+
+  function openInsight(id: InsightId | null) {
+    setFocus(id);
+    if (id === 'dish' && best) setDish(best.name);
+    if (id === 'table' && topTable) setTable(topTable.table_number);
+  }
+  const activeHour =
+    focus === 'hour' && peak ? hourly.findIndex((p) => p.key === String(peak.hour)) : null;
+  const tableBills = d ? d.by_table.reduce((a, r) => a + r.bills, 0) : 0;
+  const showSplit = !!d && ((d.parcel_sales ?? 0) > 0 || featureOn(restaurant.features, 'parcel'));
 
   return (
     <>
@@ -490,37 +546,24 @@ export function AnalyticsPage() {
             </Reveal>
           </div>
 
-          {/* ---------- day-end money: count the cash drawer against this ---------- */}
-          {d.by_method && (
+          {/* ---------- where sales came from + day-end money ---------- */}
+          {showSplit && (
             <Reveal delay={240}>
-              <div
-                data-testid="by-method"
-                className="rounded-3xl border border-line/60 bg-surface p-3.5 shadow-card md:p-4"
-              >
-                <p className="mb-2.5 text-sm font-extrabold">{t.moneyByMethod}</p>
-                <div className="grid grid-cols-3 gap-2">
-                  {(
-                    [
-                      ['💵', t.cash, d.by_method.cash],
-                      ['📱', 'UPI', d.by_method.upi],
-                      ['💳', t.card, d.by_method.card],
-                    ] as const
-                  ).map(([icon, label, amount]) => (
-                    <div key={label} className="rounded-2xl bg-surface-2 p-3">
-                      <p className="text-xs font-bold uppercase tracking-wide text-muted">
-                        {icon} {label}
-                      </p>
-                      <p className="text-xl font-extrabold tabular-nums">{inr(amount)}</p>
-                    </div>
-                  ))}
-                </div>
-                {(d.parcel_sales ?? 0) > 0 && (
-                  <p className="mt-2.5 text-sm text-muted">
-                    🍽 {t.legendTable} {inr(d.table_sales ?? 0)} · 🛍 {t.legendParcel}{' '}
-                    {inr(d.parcel_sales ?? 0)} ({d.parcel_orders ?? 0})
-                  </p>
-                )}
-              </div>
+              <ChannelSplit
+                tableSales={d.table_sales ?? d.sales - (d.parcel_sales ?? 0)}
+                tableBills={tableBills}
+                parcelSales={d.parcel_sales ?? 0}
+                parcelOrders={d.parcel_orders ?? 0}
+              />
+            </Reveal>
+          )}
+          {d.by_method && (
+            <Reveal delay={250}>
+              <MoneyByMethod
+                cash={d.by_method.cash}
+                upi={d.by_method.upi}
+                card={d.by_method.card}
+              />
             </Reveal>
           )}
 
@@ -556,37 +599,23 @@ export function AnalyticsPage() {
             <>
               {/* ---------- quick look ---------- */}
               <Reveal delay={260}>
-                <section aria-label={t.quickLook}>
-                  <h2 className="mb-2 text-base font-extrabold md:text-lg">{t.quickLook}</h2>
-                  <ul className="grid grid-cols-2 gap-2.5 md:grid-cols-5">
-                    {insights.map((x) => (
-                      <li
-                        key={x.label}
-                        className="flex min-w-0 items-center gap-3 rounded-2xl last:col-span-2 md:last:col-span-1 border border-line/60 bg-linear-to-br from-primary-soft/60 via-surface to-surface p-3 shadow-sm md:min-w-0"
-                      >
-                        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#1b1b23] text-[#ffb21e] dark:bg-primary dark:text-[#1b1b23]">
-                          {x.icon}
-                        </span>
-                        <span className="min-w-0">
-                          <span className="block text-[11px] font-bold uppercase tracking-wide text-muted">
-                            {x.label}
-                          </span>
-                          <span className="line-clamp-2 block text-sm font-extrabold leading-snug md:truncate">
-                            {x.value}
-                          </span>
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
+                <QuickLook items={insights} open={focus} onOpen={openInsight} />
               </Reveal>
 
               {/* ---------- charts ---------- */}
               <div className="grid gap-4 lg:grid-cols-3">
-                <Reveal delay={320} className="lg:col-span-2">
+                <Reveal
+                  delay={320}
+                  className={period === 'today' ? 'lg:col-span-3' : 'lg:col-span-2'}
+                >
                   {period === 'today' ? (
                     <Card title={t.trendToday}>
-                      <AreaChart points={hourly} label={t.trendToday} axis={whole} />
+                      <AreaChart
+                        points={hourly}
+                        label={t.trendToday}
+                        axis={whole}
+                        active={activeHour}
+                      />
                     </Card>
                   ) : (
                     <Card title={t.dailyTitle} meta={<Delta now={d.sales} before={b?.sales} />}>
@@ -594,38 +623,26 @@ export function AnalyticsPage() {
                     </Card>
                   )}
                 </Reveal>
-                <Reveal delay={380} className="lg:row-span-2">
-                  <Card title={t.topItemsTitle}>
-                    <RankList
-                      rows={d.top_items.map((i) => ({
-                        label: i.name,
-                        value: i.qty,
-                        text: `${i.qty} ${t.soldWord}`,
-                        sub: inr(i.sales),
-                      }))}
-                    />
-                  </Card>
-                </Reveal>
                 {period !== 'today' && (
-                  <Reveal delay={440}>
+                  <Reveal delay={360}>
                     <Card title={t.hourlyTitle}>
                       <ColumnChart points={hourly} label={t.hourlyTitle} />
                     </Card>
                   </Reveal>
                 )}
-                <Reveal delay={480} className={period === 'today' ? 'lg:col-span-2' : ''}>
-                  <Card title={t.byTableTitle}>
-                    <RankList
-                      rows={d.by_table.map((r) => ({
-                        label: `${t.table} ${r.table_number}`,
-                        value: r.sales,
-                        text: inr(r.sales),
-                        sub: `${r.bills} ${t.billsCount}`,
-                      }))}
-                    />
-                  </Card>
+              </div>
+
+              <div className="grid items-start gap-4 lg:grid-cols-2">
+                <Reveal delay={400}>
+                  <TopDishes items={d.top_items} open={dish} onOpen={setDish} />
                 </Reveal>
-                <Reveal delay={520} className="lg:col-span-3">
+                <Reveal delay={440}>
+                  <TableHeat rows={d.by_table} open={table} onOpen={setTable} />
+                </Reveal>
+              </div>
+
+              <div className="grid gap-4">
+                <Reveal delay={520}>
                   <Card
                     title={t.moneyTitle}
                     meta={

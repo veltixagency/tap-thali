@@ -94,12 +94,17 @@ export function AreaChart({
   points,
   label,
   axis,
+  active = null,
 }: {
   points: Point[];
   label: string;
   axis: (n: number) => string;
+  /** Point to show the tooltip for when nothing is hovered (e.g. picked from Quick look). */
+  active?: number | null;
 }) {
-  const [hover, setHover] = useState<number | null>(null);
+  const [hovered, setHover] = useState<number | null>(null);
+  const hover =
+    hovered ?? (active !== null && active >= 0 && active < points.length ? active : null);
   const on = useEntered(points.map((p) => p.key).join());
   const W = 600;
   const H = 200;
