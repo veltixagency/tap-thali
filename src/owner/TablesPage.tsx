@@ -26,7 +26,8 @@ import {
 import { useOwner } from './OwnerLayout';
 import { ParcelQrCard } from './ParcelQrCard';
 import { QrImage } from './qr';
-import { qrDataUrl } from './qr-utils';
+import { QrStylePicker } from './QrCard';
+import { downloadQrCard, tableCardInput } from './qr-card-input';
 
 export function TablesPage() {
   const { restaurant, isOwner } = useOwner();
@@ -71,11 +72,10 @@ export function TablesPage() {
   }
 
   async function download(table: DiningTable) {
-    const url = await qrDataUrl(tableUrl(origin, table.qr_token), 1024);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${restaurant.slug}-table-${table.number}.png`;
-    a.click();
+    await downloadQrCard(
+      tableCardInput(restaurant, table, origin),
+      `${restaurant.slug}-table-${table.number}.png`,
+    );
   }
 
   return (
@@ -96,6 +96,8 @@ export function TablesPage() {
       {isOwner && featureOn(restaurant.features, 'parcel') && (
         <ParcelQrCard restaurantName={restaurant.name} slug={restaurant.slug} />
       )}
+
+      {isOwner && <QrStylePicker sample={tables.find((x) => x.is_active) ?? tables[0]} />}
 
       {isOwner && (
         <Card className="mb-4">

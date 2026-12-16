@@ -57,6 +57,7 @@ export type RestaurantPatch = Partial<
     | 'gstin'
     | 'address'
     | 'phone'
+    | 'qr_style'
   >
 >;
 

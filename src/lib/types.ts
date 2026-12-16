@@ -31,8 +31,13 @@ export interface Restaurant {
   phone: string | null;
   /** Feature switches set by the admin. Only switched-off keys are stored; missing = on. */
   features?: FeatureFlags;
+  /** Design of the printed / downloaded table QR cards. Older rows may not have it yet. */
+  qr_style?: QrStyle;
   created_at: string;
 }
+
+/** Table QR card designs the owner can pick. */
+export type QrStyle = 'malachite' | 'saffron' | 'ink';
 
 export interface StaffRow {
   restaurant_id: string;

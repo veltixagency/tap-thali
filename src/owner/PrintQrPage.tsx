@@ -1,11 +1,11 @@
 import { Link } from 'react-router-dom';
 import * as api from '../lib/api';
-import { tableUrl } from '../lib/format';
 import { t } from '../lib/strings';
 import { useAsync } from '../lib/useAsync';
 import { Button, ErrorState, IconPrint, SkeletonList } from '../ui';
 import { useOwner } from './OwnerLayout';
-import { QrImage } from './qr';
+import { QrCardImage } from './QrCard';
+import { tableCardInput } from './qr-card-input';
 import { chunk } from './qr-utils';
 
 /** A4 sheet, 6 QR cards per page (2 x 3). Uses the browser's print dialog ("Save as PDF" works too). */
@@ -59,34 +59,13 @@ export function PrintQrPage() {
             {page.map((table) => (
               <div
                 key={table.id}
-                className="flex min-w-0 flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-neutral-400 p-4 text-center"
+                className="min-h-0 min-w-0 rounded-2xl border-2 border-dashed border-neutral-300 p-[2mm]"
               >
-                <p
-                  className="w-full truncate text-lg font-bold"
-                  style={{ color: restaurant.brand_color }}
-                >
-                  {restaurant.name}
-                </p>
-                <QrImage
-                  text={tableUrl(origin, table.qr_token)}
-                  size={170}
+                <QrCardImage
+                  input={tableCardInput(restaurant, table, origin)}
+                  fill
                   alt={`QR ${t.table} ${table.number}`}
                 />
-                <p className="text-2xl font-extrabold leading-tight">
-                  {t.table} {table.number}
-                </p>
-                {table.label && (
-                  <p className="w-full truncate text-sm text-neutral-700">{table.label}</p>
-                )}
-                <p className="text-sm font-semibold text-neutral-700">{t.scanToOrder}</p>
-                {restaurant.guest_wifi_name && (
-                  <p className="w-full truncate text-xs text-neutral-700">
-                    {t.wifiName}: {restaurant.guest_wifi_name}
-                    {restaurant.guest_wifi_password
-                      ? ` · ${t.wifiPassword}: ${restaurant.guest_wifi_password}`
-                      : ''}
-                  </p>
-                )}
               </div>
             ))}
           </section>

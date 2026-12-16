@@ -177,6 +177,15 @@ export const en = {
   scanToOrder: 'Scan to order',
   printHelp: '6 QR cards per A4 page. Cut, laminate and stick one on each table.',
   downloadQr: 'Download',
+  qrDesignTitle: 'QR card design',
+  qrDesignHelp: 'Pick a look. Downloads and the print sheet use it for every table.',
+  qrStyleSaffron: 'Saffron',
+  qrStyleMalachite: 'Malachite',
+  qrStyleInk: 'Ink & gold',
+  qrStyleInUse: 'In use',
+  qrCardHelpLine: 'Menu · Order · Pay — no app needed',
+  qrPoweredBy: 'Powered by Tap Thali',
+  qrTestTip: 'Tip: scan one printed card with your phone before printing all.',
 
   // settings
   settingsTitle: 'Settings',
