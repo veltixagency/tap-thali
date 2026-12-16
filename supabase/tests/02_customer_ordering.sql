@@ -44,7 +44,7 @@ select throws_ok($$ select public.customer_get_table('this-token-does-not-exist-
                  'unknown QR token is refused');
 select throws_ok($$ select public.customer_get_table('short') $$, 'P0001', 'QR_INVALID', 'malformed token is refused');
 select throws_ok($$ select public.customer_place_order('demo-spice-garden-table-01',
-                      '[{"item_id":"30000000-0000-4000-a000-000000000008","qty":1}]', 'anon-key-0001') $$,
+                      '[{"item_id":"30000000-0000-4000-a000-000000000008","qty":1}]', 'anon-key-0001', 'Guest') $$,
                  '42501', null, 'not-logged-in browser cannot place orders');
 reset role;
 
@@ -63,7 +63,7 @@ select is((select round_no from public.orders where id = tests.v('o1')::uuid), 1
 
 select tests.act_as('c0000000-0000-4000-a000-000000000001');
 select is((public.customer_place_order('demo-spice-garden-table-01',
-            '[{"item_id":"30000000-0000-4000-a000-000000000004","qty":1}]', 'c1-key-00000001') ->> 'order_id'),
+            '[{"item_id":"30000000-0000-4000-a000-000000000004","qty":1}]', 'c1-key-00000001', 'Guest') ->> 'order_id'),
           tests.v('o1'), 'same idempotency key returns the same order (double tap safe)');
 reset role;
 select is((select count(*)::int from public.orders where device_user_id = 'c0000000-0000-4000-a000-000000000001'), 1,
@@ -71,13 +71,13 @@ select is((select count(*)::int from public.orders where device_user_id = 'c0000
 
 select tests.act_as('c0000000-0000-4000-a000-000000000002');
 select throws_ok($$ select public.customer_place_order('demo-spice-garden-table-01',
-                      '[{"item_id":"30000000-0000-4000-a000-000000000008","qty":1}]', 'c1-key-00000001') $$,
+                      '[{"item_id":"30000000-0000-4000-a000-000000000008","qty":1}]', 'c1-key-00000001', 'Guest') $$,
                  'P0001', 'INPUT_INVALID', 'another phone cannot reuse someone else''s idempotency key');
 reset role;
 
 select tests.act_as('c0000000-0000-4000-a000-000000000001');
 select throws_ok($$ select public.customer_place_order('demo-spice-garden-table-01',
-                      '[{"item_id":"30000000-0000-4000-a000-000000000008","qty":1}]', 'c1-key-00000002') $$,
+                      '[{"item_id":"30000000-0000-4000-a000-000000000008","qty":1}]', 'c1-key-00000002', 'Guest') $$,
                  'P0001', 'PENDING_ORDER_EXISTS', 'one pending round per phone');
 select is((public.customer_get_my_session('demo-spice-garden-table-01') -> 'session' -> 'rounds' -> 0 ->> 'is_mine'), 'true',
           'customer sees own round in the table bill');
@@ -86,30 +86,30 @@ reset role;
 -- ---------- item / option validation ----------
 select tests.act_as('c0000000-0000-4000-a000-000000000002');
 select throws_ok($$ select public.customer_place_order('demo-spice-garden-table-02',
-                      '[{"item_id":"30000000-0000-4000-a000-000000000006","qty":1}]', 'c2-key-00000001') $$,
+                      '[{"item_id":"30000000-0000-4000-a000-000000000006","qty":1}]', 'c2-key-00000001', 'Guest') $$,
                  'P0001', 'OPTION_INVALID', 'required choice (spice level) cannot be skipped');
 select throws_ok($$ select public.customer_place_order('demo-spice-garden-table-02',
                       '[{"item_id":"30000000-0000-4000-a000-000000000006","qty":1,"options":[
                          {"option_id":"50000000-0000-4000-a000-000000000003"},{"option_id":"50000000-0000-4000-a000-000000000004"}]}]',
-                      'c2-key-00000002') $$,
+                      'c2-key-00000002', 'Guest') $$,
                  'P0001', 'OPTION_INVALID', 'cannot pick 2 options in a choose-1 group');
 select throws_ok($$ select public.customer_place_order('demo-spice-garden-table-02',
                       '[{"item_id":"30000000-0000-4000-a000-000000000001","qty":1,"options":[
-                         {"option_id":"50000000-0000-4000-a000-000000000001"}]}]', 'c2-key-00000003') $$,
+                         {"option_id":"50000000-0000-4000-a000-000000000001"}]}]', 'c2-key-00000003', 'Guest') $$,
                  'P0001', 'OPTION_INVALID', 'option of another item is refused');
 select throws_ok($$ select public.customer_place_order('demo-spice-garden-table-02',
-                      '[{"item_id":"30000000-0000-4000-a000-000000000011","qty":1}]', 'c2-key-00000004') $$,
+                      '[{"item_id":"30000000-0000-4000-a000-000000000011","qty":1}]', 'c2-key-00000004', 'Guest') $$,
                  'P0001', 'ITEM_UNAVAILABLE', 'item from another restaurant is refused');
 select throws_ok($$ select public.customer_place_order('demo-spice-garden-table-02',
-                      '[{"item_id":"30000000-0000-4000-a000-000000000008","qty":0}]', 'c2-key-00000005') $$,
+                      '[{"item_id":"30000000-0000-4000-a000-000000000008","qty":0}]', 'c2-key-00000005', 'Guest') $$,
                  'P0001', 'ITEMS_INVALID', 'qty 0 is refused');
 select throws_ok($$ select public.customer_place_order('demo-spice-garden-table-02',
-                      '[{"item_id":"30000000-0000-4000-a000-000000000008","qty":999}]', 'c2-key-00000006') $$,
+                      '[{"item_id":"30000000-0000-4000-a000-000000000008","qty":999}]', 'c2-key-00000006', 'Guest') $$,
                  'P0001', 'ITEMS_INVALID', 'qty 999 is refused');
-select throws_ok($$ select public.customer_place_order('demo-spice-garden-table-02', '[]', 'c2-key-00000007') $$,
+select throws_ok($$ select public.customer_place_order('demo-spice-garden-table-02', '[]', 'c2-key-00000007', 'Guest') $$,
                  'P0001', 'ITEMS_INVALID', 'empty order is refused');
 select throws_ok($$ select public.customer_place_order('demo-spice-garden-table-02',
-                      '[{"item_id":"1; drop table public.orders;--","qty":1}]', 'c2-key-00000008') $$,
+                      '[{"item_id":"1; drop table public.orders;--","qty":1}]', 'c2-key-00000008', 'Guest') $$,
                  'P0001', 'ITEMS_INVALID', 'SQL injection text in an id is just an invalid id');
 select throws_ok($$ select public.customer_place_order('demo-spice-garden-table-02',
                       '[{"item_id":"30000000-0000-4000-a000-000000000008","qty":1}]', 'c2-key-00000009',
@@ -120,14 +120,14 @@ reset role;
 update public.menu_items set is_available = false where id = '30000000-0000-4000-a000-000000000010';
 select tests.act_as('c0000000-0000-4000-a000-000000000002');
 select throws_ok($$ select public.customer_place_order('demo-spice-garden-table-02',
-                      '[{"item_id":"30000000-0000-4000-a000-000000000010","qty":1}]', 'c2-key-00000010') $$,
+                      '[{"item_id":"30000000-0000-4000-a000-000000000010","qty":1}]', 'c2-key-00000010', 'Guest') $$,
                  'P0001', 'ITEM_UNAVAILABLE', 'out-of-stock item cannot be ordered');
 
 -- ---------- privacy between phones ----------
 select is((public.customer_get_my_session('demo-spice-garden-table-01') -> 'session'), 'null'::jsonb,
           'phone 2 cannot see the bill of a table it has not ordered at');
 select is((select count(*)::int from public.orders), 0, 'phone 2 cannot read the orders table directly');
-select throws_ok(format($$ select public.customer_cancel_pending_order(%L) $$, tests.v('o1')),
+select throws_ok(format($$ select public.customer_cancel_pending_order(%L, 'changed_plan') $$, tests.v('o1')),
                  'P0001', 'ORDER_NOT_CANCELLABLE', 'phone 2 cannot cancel phone 1''s order');
 reset role;
 
@@ -136,7 +136,7 @@ select tests.act_as('c0000000-0000-4000-a000-000000000002');
 select is((public.customer_get_table('demo-chai-point-table-01') ->> 'ordering_status'), 'table_closed',
           'strict mode: closed table shows menu only');
 select throws_ok($$ select public.customer_place_order('demo-chai-point-table-01',
-                      '[{"item_id":"30000000-0000-4000-a000-000000000011","qty":1}]', 'c2-key-00000011') $$,
+                      '[{"item_id":"30000000-0000-4000-a000-000000000011","qty":1}]', 'c2-key-00000011', 'Guest') $$,
                  'P0001', 'TABLE_CLOSED', 'strict mode: cannot order until staff opens the table');
 reset role;
 select tests.act_as('00000000-0000-4000-a000-000000000004');
@@ -144,14 +144,14 @@ select public.owner_set_table_open((select id from public.tables where qr_token 
 reset role;
 select tests.act_as('c0000000-0000-4000-a000-000000000002');
 select is((public.customer_place_order('demo-chai-point-table-01',
-            '[{"item_id":"30000000-0000-4000-a000-000000000011","qty":2}]', 'c2-key-00000012') ->> 'status'),
+            '[{"item_id":"30000000-0000-4000-a000-000000000011","qty":2}]', 'c2-key-00000012', 'Guest') ->> 'status'),
           'pending', 'strict mode: order works after staff opens the table');
 reset role;
 
 update public.restaurants set is_active = false where id = '10000000-0000-4000-a000-000000000001';
 select tests.act_as('c0000000-0000-4000-a000-000000000003');
 select throws_ok($$ select public.customer_place_order('demo-spice-garden-table-03',
-                      '[{"item_id":"30000000-0000-4000-a000-000000000008","qty":1}]', 'c3-key-00000001') $$,
+                      '[{"item_id":"30000000-0000-4000-a000-000000000008","qty":1}]', 'c3-key-00000001', 'Guest') $$,
                  'P0001', 'RESTAURANT_PAUSED', 'suspended restaurant cannot take orders');
 reset role;
 update public.restaurants set is_active = true where id = '10000000-0000-4000-a000-000000000001';
@@ -160,7 +160,7 @@ insert into public.blocked_devices (restaurant_id, device_user_id)
 values ('10000000-0000-4000-a000-000000000001', 'c0000000-0000-4000-a000-000000000004');
 select tests.act_as('c0000000-0000-4000-a000-000000000004');
 select throws_ok($$ select public.customer_place_order('demo-spice-garden-table-04',
-                      '[{"item_id":"30000000-0000-4000-a000-000000000008","qty":1}]', 'c4-key-00000001') $$,
+                      '[{"item_id":"30000000-0000-4000-a000-000000000008","qty":1}]', 'c4-key-00000001', 'Guest') $$,
                  'P0001', 'DEVICE_BLOCKED', 'blocked phone cannot order');
 reset role;
 
@@ -171,12 +171,12 @@ declare i int; v jsonb;
 begin
   for i in 1..5 loop
     v := public.customer_place_order('demo-spice-garden-table-03',
-           '[{"item_id":"30000000-0000-4000-a000-000000000008","qty":1}]', 'c3-spam-0000000' || i);
-    perform public.customer_cancel_pending_order((v ->> 'order_id')::uuid);
+           '[{"item_id":"30000000-0000-4000-a000-000000000008","qty":1}]', 'c3-spam-0000000' || i, 'Guest');
+    perform public.customer_cancel_pending_order((v ->> 'order_id')::uuid, 'changed_plan');
   end loop;
 end $$;
 select throws_ok($$ select public.customer_place_order('demo-spice-garden-table-03',
-                      '[{"item_id":"30000000-0000-4000-a000-000000000008","qty":1}]', 'c3-spam-00000006') $$,
+                      '[{"item_id":"30000000-0000-4000-a000-000000000008","qty":1}]', 'c3-spam-00000006', 'Guest') $$,
                  'P0001', 'TOO_MANY_ORDERS', '6th round within 10 minutes is refused');
 reset role;
 select is((select status from public.table_sessions ts join public.tables t on t.id = ts.table_id

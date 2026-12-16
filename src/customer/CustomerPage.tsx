@@ -225,6 +225,10 @@ export function CustomerPage() {
 
   const placeNow = async () => {
     if (queued || sendingRef.current || cart.length === 0) return;
+    if (!name.trim()) {
+      setOrderError(t.nameNeeded);
+      return;
+    }
     sendingRef.current = true; // blocks a double tap while we read the location
     setSending(true);
     setOrderError(null);
@@ -319,28 +323,27 @@ export function CustomerPage() {
     }
   };
 
-  const doCancel = async (orderId: string) => {
+  const doCancel = async (orderId: string, reason: string, note: string) => {
     setCancelling(true);
     try {
-      await cancelOrder(orderId);
+      await cancelOrder(orderId, reason, note);
       await loadMine();
+      return null;
     } catch (e) {
-      setOrderError(friendlyError(e));
+      return friendlyError(e);
     } finally {
       setCancelling(false);
     }
   };
 
   // After the order was accepted the guest can only ask; staff decide (shown in the bill).
-  const doAskCancel = async (orderId: string, note: string) => {
-    setOrderError(null);
+  const doAskCancel = async (orderId: string, reason: string, note: string) => {
     try {
-      await requestCancel(orderId, note);
+      await requestCancel(orderId, reason, note);
       await loadMine();
-      return true;
+      return null;
     } catch (e) {
-      setOrderError(friendlyError(e));
-      return false;
+      return friendlyError(e);
     }
   };
 
@@ -493,7 +496,7 @@ export function CustomerPage() {
             cancelling={cancelling}
             requesting={requesting}
             onRequestBill={() => void doRequestBill()}
-            onCancel={(id) => void doCancel(id)}
+            onCancel={doCancel}
             onAskCancel={doAskCancel}
             onAddMore={() => setView('menu')}
             onOrderMore={() => void doOrderMore()}
@@ -641,6 +644,7 @@ export function CustomerPage() {
       )}
       {cartOpen && (
         <CartSheet
+          nameRequired
           lines={cart}
           name={name}
           note={note}

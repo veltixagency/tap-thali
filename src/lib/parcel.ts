@@ -27,6 +27,11 @@ export interface ParcelRound {
   placed_at: string;
   paid_at: string | null;
   items: ParcelItem[];
+  cancel_reason?: string | null;
+  cancel_note?: string | null;
+  cancel_requested_at?: string | null;
+  cancel_result?: 'allowed' | 'kept' | null;
+  cancelled_at?: string | null;
 }
 export interface Parcel {
   id: string;
@@ -142,10 +147,34 @@ export async function placeParcelOrder(
   return r.parcel;
 }
 
-export async function cancelParcelRound(roundId: string): Promise<Parcel> {
+export async function cancelParcelRound(
+  roundId: string,
+  reason: string,
+  note: string,
+): Promise<Parcel> {
   await ensureCustomerLogin();
   return must(
-    await customerDb().rpc('customer_cancel_parcel_round', { p_round_id: roundId }),
+    await customerDb().rpc('customer_cancel_parcel_round', {
+      p_round_id: roundId,
+      p_reason: reason,
+      p_note: note.trim() || null,
+    }),
+  ) as Parcel;
+}
+
+/** Accepted but not paid: the guest asks, staff allow or keep. */
+export async function requestParcelCancel(
+  roundId: string,
+  reason: string,
+  note: string,
+): Promise<Parcel> {
+  await ensureCustomerLogin();
+  return must(
+    await customerDb().rpc('customer_request_parcel_cancel', {
+      p_round_id: roundId,
+      p_reason: reason,
+      p_note: note.trim() || null,
+    }),
   ) as Parcel;
 }
 
@@ -207,4 +236,11 @@ export async function parcelBlockPhone(parcelId: string, reason: string) {
   return ok(
     await db().rpc('owner_block_parcel_device', { p_parcel_id: parcelId, p_reason: reason }),
   );
+}
+
+/** Staff: allow or keep a parcel guest's cancel request. */
+export async function decideParcelCancel(roundId: string, allow: boolean): Promise<Parcel> {
+  return ok(
+    await db().rpc('owner_decide_parcel_cancel', { p_round_id: roundId, p_allow: allow }),
+  ) as Parcel;
 }

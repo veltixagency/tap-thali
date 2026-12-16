@@ -30,7 +30,7 @@ select is((public.customer_offers('demo-spice-garden-table-01', 'table') -> 0 ->
 -- guest orders 2 x Dal Makhani (440), owner accepts
 select tests.act_as('c0000000-0000-4000-a000-000000000001');
 insert into tests.vars select 'o1', public.customer_place_order('demo-spice-garden-table-01',
-  '[{"item_id":"30000000-0000-4000-a000-000000000004","qty":2}]', 'cp-key-00000001') ->> 'order_id';
+  '[{"item_id":"30000000-0000-4000-a000-000000000004","qty":2}]', 'cp-key-00000001', 'Guest') ->> 'order_id';
 reset role;
 select tests.act_as('00000000-0000-4000-a000-000000000002');
 select public.owner_decide_order(tests.v('o1')::uuid, 'accept');
@@ -72,7 +72,7 @@ reset role;
 -- same phone, another table: 1 per phone
 select tests.act_as('c0000000-0000-4000-a000-000000000001');
 select public.customer_place_order('demo-spice-garden-table-02',
-  '[{"item_id":"30000000-0000-4000-a000-000000000004","qty":2}]', 'cp-key-00000002');
+  '[{"item_id":"30000000-0000-4000-a000-000000000004","qty":2}]', 'cp-key-00000002', 'Guest');
 select is(public.customer_apply_coupon('demo-spice-garden-table-02', 'DIWALI20') ->> 'error', 'COUPON_ALREADY_USED',
           'one use per phone');
 reset role;

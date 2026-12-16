@@ -77,7 +77,42 @@ export interface LiveBoard {
   pending_meta?: { id: string; guest_no: number; new_phone: boolean }[];
   /** Ids of tables where ordering is switched off. */
   off_tables?: string[];
+  /** Guests who cancelled in the last 10 minutes (table before accept, parcel any time). */
+  guest_cancelled?: GuestCancelled[];
+  /** Parcel guests asking to cancel an accepted, unpaid order. */
+  parcel_cancel_requests?: ParcelCancelRequest[];
 }
+
+export interface GuestCancelled {
+  id: string;
+  kind: 'table' | 'parcel';
+  table_number: number | null;
+  table_label: string | null;
+  round_no: number;
+  token_no: number | null;
+  customer_name: string | null;
+  reason: string | null;
+  note: string | null;
+  at: string;
+  total: number;
+  items: { name: string; qty: number }[];
+}
+
+export interface ParcelCancelRequest {
+  id: string; // parcel round id
+  parcel_id: string;
+  token_no: number;
+  round_no: number;
+  customer_name: string | null;
+  reason: string | null;
+  note: string | null;
+  requested_at: string;
+  total: number;
+  items: { name: string; qty: number }[];
+}
+
+/** Minutes a guest-cancelled order stays on the board. */
+export const CANCELLED_SHOW_MIN = 10;
 
 export interface KitchenRound {
   id: string; // order id
@@ -88,6 +123,8 @@ export interface KitchenRound {
   customer_name: string | null;
   note: string | null;
   decided_at: string;
+  /** Daily dine-in token (G-n), given on accept. */
+  token_no?: number | null;
   items: {
     id: string;
     name: string;
@@ -114,6 +151,8 @@ export interface CancelRequest {
   table_label: string | null;
   requested_at: string;
   note: string | null;
+  reason?: string | null;
+  token_no?: number | null;
   items: { id: string; name: string; qty: number; line_total: number }[];
 }
 

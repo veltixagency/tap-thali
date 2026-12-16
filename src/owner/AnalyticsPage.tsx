@@ -3,11 +3,14 @@ import { Link } from 'react-router-dom';
 import {
   addDays,
   fetchAnalytics,
+  fetchCancelStats,
   fetchRatings,
   istDate,
   type Analytics,
+  type CancelStats,
   type RatingsReport,
 } from '../lib/billing';
+import { CANCEL_REASONS, reasonLabel } from '../lib/cancel';
 import { friendlyError } from '../lib/errors';
 import { formatRupees } from '../lib/format';
 import { t } from '../lib/strings';
@@ -192,6 +195,49 @@ function Card({
   );
 }
 
+/** Guest cancels by reason: shows what to fix (slow kitchen, confusing menu …). */
+function CancelStatsCard({ stats }: { stats: CancelStats }) {
+  const max = Math.max(1, ...CANCEL_REASONS.map((r) => stats.by_reason[r] ?? 0));
+  return (
+    <Card
+      title={t.cancelStatsTitle}
+      meta={
+        <span
+          data-testid="cancel-total"
+          className="rounded-full bg-[#fde8e8] px-3 py-1 text-sm font-extrabold text-[#a3251d] tabular-nums"
+        >
+          {stats.total}
+        </span>
+      }
+    >
+      {stats.total === 0 ? (
+        <p className="text-sm text-muted">{t.cancelStatsNone}</p>
+      ) : (
+        <div className="flex flex-col gap-2.5">
+          {CANCEL_REASONS.map((r) => {
+            const n = stats.by_reason[r] ?? 0;
+            return (
+              <div key={r} className="grid grid-cols-[minmax(0,10rem)_1fr_2rem] items-center gap-3">
+                <span className="truncate text-sm font-bold">{reasonLabel(r)}</span>
+                <span className="h-3 overflow-hidden rounded-full bg-surface-2">
+                  <span
+                    className="block h-full rounded-full bg-danger"
+                    style={{ width: `${(n / max) * 100}%` }}
+                  />
+                </span>
+                <span className="text-right text-sm font-extrabold tabular-nums">{n}</span>
+              </div>
+            );
+          })}
+          {(stats.by_reason.too_slow ?? 0) > 0 && (
+            <p className="mt-1 text-xs font-semibold text-muted">{t.cancelStatsHint}</p>
+          )}
+        </div>
+      )}
+    </Card>
+  );
+}
+
 function Stars({ value, size = 18 }: { value: number; size?: number }) {
   return (
     <span className="inline-flex" aria-hidden>
@@ -289,14 +335,16 @@ export function AnalyticsPage() {
     now: Analytics;
     before: Analytics | null;
     ratings: RatingsReport | null;
+    cancels: CancelStats | null;
   }>(async () => {
     const [pf, pt] = previous(from, to);
-    const [now, before, ratings] = await Promise.all([
+    const [now, before, ratings, cancels] = await Promise.all([
       fetchAnalytics(from, to),
       fetchAnalytics(pf, pt).catch(() => null),
       fetchRatings(from, to).catch(() => null), // optional extra: never blocks the page
+      fetchCancelStats(from, to).catch(() => null),
     ]);
-    return { now, before, ratings };
+    return { now, before, ratings, cancels };
   }, [from, to]);
 
   const periods: [Period, string][] = [
@@ -640,6 +688,12 @@ export function AnalyticsPage() {
                   <TableHeat rows={d.by_table} open={table} onOpen={setTable} />
                 </Reveal>
               </div>
+
+              {data.cancels && (
+                <Reveal delay={480}>
+                  <CancelStatsCard stats={data.cancels} />
+                </Reveal>
+              )}
 
               <div className="grid gap-4">
                 <Reveal delay={520}>

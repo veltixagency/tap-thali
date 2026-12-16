@@ -1,6 +1,8 @@
 import { useState, type ReactNode } from 'react';
+import { CancelSheet } from './CancelSheet';
 import { GstLines } from './GstLines';
 import { upiLink } from '../lib/billing';
+import { reasonText, tableToken, type CancelReason } from '../lib/cancel';
 import type { CartLine } from '../lib/cart';
 import type { Bill, BillRound } from '../lib/customer';
 import { formatRupees } from '../lib/format';
@@ -79,7 +81,7 @@ function Rounds({
 }: {
   rounds: BillRound[];
   /** Only passed while the bill is open: lets the guest ask to cancel an accepted round. */
-  onAskCancel?: (orderId: string, note: string) => Promise<boolean>;
+  onAskCancel?: AskCancel;
 }) {
   return (
     <ul className="guest-up divide-y divide-dashed divide-line rounded-3xl border border-line/70 bg-surface px-4 shadow-card">
@@ -94,6 +96,14 @@ function Rounds({
                 {r.round_no}
               </span>
               {t.round} {r.round_no}
+              {r.status === 'accepted' && tableToken(r.token_no) && (
+                <span
+                  data-testid="round-token"
+                  className="rounded-lg bg-[#1b1b23] px-2 py-0.5 text-xs font-extrabold tracking-wide text-white"
+                >
+                  {tableToken(r.token_no)}
+                </span>
+              )}
               {!r.is_mine && (
                 <span className="ml-2 text-sm font-medium text-muted">{t.others}</span>
               )}
@@ -129,6 +139,11 @@ function Rounds({
             <p className="mt-1 text-sm font-bold text-danger">{r.reject_reason}</p>
           )}
           {r.is_mine && r.note && <p className="mt-1 text-sm text-muted">“{r.note}”</p>}
+          {r.is_mine && r.status === 'cancelled' && r.cancel_reason && (
+            <p className="mt-1 text-sm text-muted">
+              {t.cancelReasonLabel}: {reasonText(r.cancel_reason, r.cancel_note)}
+            </p>
+          )}
           {r.status === 'accepted' && <CancelAsk round={r} onAsk={onAskCancel} />}
         </li>
       ))}
@@ -231,17 +246,14 @@ function StatusIcon({ tone }: { tone: 'wait' | 'ok' | 'off' }) {
 }
 
 /** "Your order" screen: queued / waiting / accepted rounds, the bill, request bill, UPI, Paid. */
-/** "Ask to cancel" for one accepted round, and the answer once staff decide. */
-function CancelAsk({
-  round: r,
-  onAsk,
-}: {
-  round: BillRound;
-  onAsk?: (orderId: string, note: string) => Promise<boolean>;
-}) {
+/** Cancel handlers return null when it worked, or the error to show. */
+type AskCancel = (orderId: string, reason: CancelReason, note: string) => Promise<string | null>;
+
+/** "Ask to cancel" for one accepted round (reason required), and the answer once staff decide. */
+function CancelAsk({ round: r, onAsk }: { round: BillRound; onAsk?: AskCancel }) {
   const [open, setOpen] = useState(false);
-  const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
 
   if (r.cancel_requested_at) {
     const text =
@@ -257,56 +269,46 @@ function CancelAsk({
           ? 'bg-surface-2 text-ink-2'
           : 'bg-warning-soft text-warning';
     return (
-      <p
-        data-testid="cancel-status"
-        className={`mt-2 rounded-xl px-3 py-2 text-sm font-bold ${tone}`}
-      >
-        {text}
-      </p>
+      <div data-testid="cancel-status" className={`mt-2 rounded-xl px-3 py-2 text-sm ${tone}`}>
+        <p className="font-bold">{text}</p>
+        {r.cancel_reason && (
+          <p className="opacity-80">
+            {t.cancelReasonLabel}: {reasonText(r.cancel_reason, r.cancel_note)}
+          </p>
+        )}
+      </div>
     );
   }
   if (!onAsk || !r.is_mine || !r.items.some((i) => i.status === 'active')) return null;
 
-  if (!open)
-    return (
+  return (
+    <>
       <button
         type="button"
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          setErr(null);
+          setOpen(true);
+        }}
         className="mt-1 min-h-10 text-sm font-bold text-muted underline underline-offset-4"
       >
         {t.cancelGuestAsk}
       </button>
-    );
-
-  return (
-    <div className="mt-2 flex flex-col gap-2 rounded-2xl bg-surface-2 p-3">
-      <p className="text-sm font-semibold">{t.cancelGuestHelp}</p>
-      <input
-        value={note}
-        maxLength={120}
-        onChange={(e) => setNote(e.target.value)}
-        placeholder={t.cancelGuestNote}
-        aria-label={t.cancelGuestNote}
-        className="min-h-11 rounded-xl border border-line bg-surface px-3 text-[15px]"
-      />
-      <div className="grid grid-cols-2 gap-2">
-        <Button variant="secondary" onClick={() => setOpen(false)}>
-          {t.back}
-        </Button>
-        <Button
-          variant="danger"
-          loading={busy}
-          onClick={async () => {
+      {open && (
+        <CancelSheet
+          mode="ask"
+          busy={busy}
+          error={err}
+          onClose={() => setOpen(false)}
+          onConfirm={async (reason, note) => {
             setBusy(true);
-            const ok = await onAsk(r.id, note);
+            const e = await onAsk(r.id, reason, note);
             setBusy(false);
-            if (ok) setOpen(false);
+            if (e) setErr(e);
+            else setOpen(false);
           }}
-        >
-          {t.cancelGuestSend}
-        </Button>
-      </div>
-    </div>
+        />
+      )}
+    </>
   );
 }
 
@@ -349,9 +351,10 @@ export function OrderView({
   movedToTable?: number | null;
   /** After paying: "Want something more? Call staff". */
   onCallStaff?: () => void;
-  onCancel: (orderId: string) => void;
+  /** Cancel a round that is not accepted yet (reason required). */
+  onCancel: AskCancel;
   /** Ask to cancel an accepted round (staff decide). */
-  onAskCancel?: (orderId: string, note: string) => Promise<boolean>;
+  onAskCancel?: AskCancel;
   onRequestBill: () => void;
   cancelling: boolean;
   requesting: boolean;
@@ -361,6 +364,9 @@ export function OrderView({
   const hasAccepted = rounds.some((r) => r.status === 'accepted');
   const hasPending = rounds.some((r) => r.status === 'pending');
   const closed = bill && (bill.status === 'paid' || bill.status === 'unpaid_closed');
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [cancelErr, setCancelErr] = useState<string | null>(null);
+  const myToken = latestMine?.status === 'accepted' ? tableToken(latestMine.token_no) : null;
 
   if (bill && closed) {
     return (
@@ -490,16 +496,54 @@ export function OrderView({
             </p>
           </div>
           {latestMine.status === 'pending' && (
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-sm text-muted">{t.orderWaitingBody}</p>
-              <Button
-                variant="secondary"
-                loading={cancelling}
-                onClick={() => onCancel(latestMine.id)}
-              >
-                {t.cancelOrder}
-              </Button>
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm text-muted">{t.orderWaitingBody}</p>
+                <Button
+                  variant="secondary"
+                  loading={cancelling}
+                  onClick={() => {
+                    setCancelErr(null);
+                    setCancelOpen(true);
+                  }}
+                >
+                  {t.cancelOrder}
+                </Button>
+              </div>
+              <p className="text-sm font-semibold text-ink-2">{t.tokenAfterAccept}</p>
             </div>
+          )}
+          {myToken && (
+            <div
+              data-testid="my-token"
+              className="flex items-center gap-3 rounded-2xl bg-[#1b1b23] px-4 py-3 text-white"
+            >
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-extrabold uppercase tracking-widest text-[#ffb27a]">
+                  {t.tokenYours}
+                </p>
+                <p className="text-sm text-white/80">{t.tokenTellWaiter}</p>
+              </div>
+              <span className="text-4xl font-extrabold leading-none tracking-wide">{myToken}</span>
+            </div>
+          )}
+          {latestMine.status === 'cancelled' && latestMine.cancel_reason && (
+            <p className="text-sm text-muted">
+              {t.cancelReasonLabel}: {reasonText(latestMine.cancel_reason, latestMine.cancel_note)}
+            </p>
+          )}
+          {cancelOpen && latestMine.status === 'pending' && (
+            <CancelSheet
+              mode="cancel"
+              busy={cancelling}
+              error={cancelErr}
+              onClose={() => setCancelOpen(false)}
+              onConfirm={async (reason, note) => {
+                const e = await onCancel(latestMine.id, reason, note);
+                if (e) setCancelErr(e);
+                else setCancelOpen(false);
+              }}
+            />
           )}
         </div>
       )}

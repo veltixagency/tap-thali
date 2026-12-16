@@ -148,6 +148,13 @@ export interface RatingsReport {
 }
 export const fetchRatings = (from: string, to: string) =>
   rpc<RatingsReport>('owner_ratings', { p_from: from, p_to: to });
+export interface CancelStats {
+  total: number;
+  by_reason: Record<'wrong_item' | 'too_slow' | 'changed_plan' | 'ordered_twice' | 'other', number>;
+}
+/** Guest cancels by reason (owner only). */
+export const fetchCancelStats = (from: string, to: string) =>
+  rpc<CancelStats>('owner_cancel_stats', { p_from: from, p_to: to });
 export const fetchAnalytics = (from: string, to: string) =>
   rpc<Analytics>('owner_analytics', { p_from: from, p_to: to });
 

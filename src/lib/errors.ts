@@ -43,6 +43,8 @@ const MESSAGES: Record<string, string> = {
   TABLE_HAS_NEW_SESSION: 'A new bill already started on this table.',
   TABLE_HAS_OPEN_SESSION: 'This table has an open bill.',
   COUPON_INVALID: 'That code is not valid here. Check the spelling.',
+  NAME_REQUIRED: 'Please write your name.',
+  CANCEL_REASON_REQUIRED: 'Pick a reason for cancelling.',
   COUPON_ALREADY_USED: 'This phone has already used this coupon.',
   COUPON_USED_UP: 'Sorry, this coupon has been fully used.',
   COUPON_NOT_HERE: 'This coupon is not for this kind of order.',

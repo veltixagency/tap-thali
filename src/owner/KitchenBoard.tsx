@@ -1,3 +1,5 @@
+import { tableToken } from '../lib/cancel';
+import { GuestCancelledCard, ParcelCancelCard } from './CancelCards';
 import { useState, type ReactNode } from 'react';
 import * as api from '../lib/api';
 import { friendlyError } from '../lib/errors';
@@ -6,7 +8,9 @@ import {
   isLate,
   waitedMinutes,
   type CancelRequest,
+  type GuestCancelled,
   type KitchenRound,
+  type ParcelCancelRequest,
   type PendingOrder,
 } from '../lib/live';
 import {
@@ -57,7 +61,15 @@ export function KitchenBoard({
   onCancelAnswer,
   onStartShift,
   onChanged,
+  guestCancelled = [],
+  parcelCancels = [],
+  onParcelCancelAnswer,
 }: {
+  /** Guests who cancelled in the last 10 minutes (red cards: don't make it). */
+  guestCancelled?: GuestCancelled[];
+  /** Parcel guests asking to cancel an accepted order. */
+  parcelCancels?: ParcelCancelRequest[];
+  onParcelCancelAnswer?: (c: ParcelCancelRequest, allow: boolean) => Promise<void>;
   orders: PendingOrder[];
   meta: Meta;
   cancels: CancelRequest[];
@@ -115,13 +127,20 @@ export function KitchenBoard({
   const total =
     orders.length +
     cancels.length +
+    guestCancelled.length +
+    parcelCancels.length +
     newParcels.length +
     toPay.length +
     kitchen.length +
     preparing.length +
     ready.length;
   if (total === 0) return null;
-  const newCount = orders.length + cancels.length + newParcels.length;
+  const newCount =
+    orders.length +
+    cancels.length +
+    parcelCancels.length +
+    guestCancelled.length +
+    newParcels.length;
 
   return (
     <section
@@ -162,6 +181,25 @@ export function KitchenBoard({
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
         {/* ---------- 1. New ---------- */}
         <Column icon="🔔" title={t.colNew} count={newCount} tone="bg-[#fff3d6] text-[#8a5a00]">
+          {guestCancelled.map((c) => (
+            <GuestCancelledCard key={c.id} c={c} now={now} />
+          ))}
+          {parcelCancels.map((c) => (
+            <ParcelCancelCard
+              key={c.id}
+              c={c}
+              now={now}
+              canDecide={canDecideCancel}
+              busy={busy === `pc:${c.id}`}
+              onAnswer={(allow) =>
+                void run(
+                  `pc:${c.id}`,
+                  () => onParcelCancelAnswer?.(c, allow) ?? Promise.resolve(),
+                  `P-${c.token_no} · ${allow ? t.cancelAllow : t.cancelKeep}`,
+                )
+              }
+            />
+          ))}
           {cancels.map((c) => (
             <CancelCard
               key={c.id}
@@ -263,6 +301,19 @@ export function KitchenBoard({
                 sub={`${t.round} ${k.round_no}${k.customer_name ? ` · ${k.customer_name}` : ''}`}
                 time={`${waitedMinutes(k.decided_at, now)}m`}
               />
+              {tableToken(k.token_no) && (
+                <p
+                  data-testid="kitchen-token"
+                  className="flex items-center justify-between rounded-xl bg-[#1b1b23] px-3 py-1.5 text-white"
+                >
+                  <span className="text-xs font-extrabold uppercase tracking-wide text-[#ffb27a]">
+                    {t.tokenForWaiter}
+                  </span>
+                  <span className="text-lg font-extrabold tracking-wide">
+                    {tableToken(k.token_no)}
+                  </span>
+                </p>
+              )}
               <Items items={k.items} note={k.note} />
               <Action
                 busy={busy === k.id}

@@ -5,6 +5,7 @@ import { useAuth } from '../lib/auth';
 import { formatRupees } from '../lib/format';
 import {
   cachedBoard,
+  CANCELLED_SHOW_MIN,
   fetchBoard,
   listenToRestaurant,
   playCallSound,
@@ -16,8 +17,12 @@ import {
   type CancelRequest,
   type LiveCall,
   type PendingOrder,
+  type ParcelCancelRequest,
   type TableState,
+  waitedMinutes,
 } from '../lib/live';
+import { reasonText } from '../lib/cancel';
+import { CancelAlert } from './CancelCards';
 import { newId, useOnline } from '../lib/net';
 import { ownerOutbox, type OutboxAction } from '../lib/outbox';
 import { BillSheet } from './BillSheet';
@@ -35,7 +40,7 @@ import {
 } from '../ui';
 import { KitchenBoard } from './KitchenBoard';
 import { useShift } from './shift';
-import { fetchLiveParcels, type Parcel } from '../lib/parcel';
+import { decideParcelCancel, fetchLiveParcels, type Parcel } from '../lib/parcel';
 import { ShopSwitchSheet } from './ShopSwitch';
 import { OrderPopup } from './OrderPopup';
 import { useOwner } from './OwnerLayout';
@@ -611,8 +616,54 @@ export function LivePage() {
     seenParcel.current = ids;
   }, [parcels, shiftOn]); // oxlint-disable-line react-hooks/exhaustive-deps
 
+  // Guest cancels (shown 10 min) and parcel cancel requests
+  const guestCancelled = useMemo(
+    () =>
+      (board?.guest_cancelled ?? []).filter((c) => waitedMinutes(c.at, now) < CANCELLED_SHOW_MIN),
+    [board, now],
+  );
+  const parcelCancels = useMemo(
+    () =>
+      parcelFeature
+        ? (board?.parcel_cancel_requests ?? []).filter((c) => !handled.has(`pcancel:${c.id}`))
+        : [],
+    [board, handled, parcelFeature],
+  );
+  // Red banner for the newest guest cancel / parcel request this screen has not shown yet.
+  const [cancelAlert, setCancelAlert] = useState<{ title: string; body: string } | null>(null);
+  const seenGuestCancels = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    const all = [
+      ...(board?.guest_cancelled ?? []).map((c) => ({
+        id: `g:${c.id}`,
+        title: `${c.kind === 'parcel' ? `${t.parcelToken} ${c.token_no}` : `${t.table} ${c.table_number}`} ${t.alertCancelled}`,
+        body: `${t.cancelReasonLabel}: ${reasonText(c.reason, c.note)}`,
+      })),
+      ...(board?.parcel_cancel_requests ?? []).map((c) => ({
+        id: `p:${c.id}`,
+        title: `${t.parcelToken} ${c.token_no} ${t.alertAsksCancel}`,
+        body: `${t.cancelReasonLabel}: ${reasonText(c.reason, c.note)}`,
+      })),
+    ];
+    if (seenGuestCancels.current) {
+      const fresh = all.find((a) => !seenGuestCancels.current!.has(a.id));
+      if (fresh) {
+        setCancelAlert({ title: fresh.title, body: fresh.body });
+        if (shiftOn) playNewOrderSound();
+      }
+    }
+    seenGuestCancels.current = new Set(all.map((a) => a.id));
+  }, [board, shiftOn]);
+
+  const answerParcelCancel = async (c: ParcelCancelRequest, allow: boolean) => {
+    await decideParcelCancel(c.id, allow);
+    setHandled((h) => new Set(h).add(`pcancel:${c.id}`));
+    setCancelAlert(null);
+    await load();
+  };
+
   // While anything waits (order, cancel request, parcel), beep again every 30 seconds.
-  const waitingCount = queue.length + cancels.length + parcelPending.length;
+  const waitingCount = queue.length + cancels.length + parcelCancels.length + parcelPending.length;
   useEffect(() => {
     if (!shiftOn || waitingCount === 0) return;
     const id = window.setInterval(() => playNewOrderSound(), REPEAT_BEEP_MS);
@@ -848,8 +899,19 @@ export function LivePage() {
         </p>
       )}
 
+      {cancelAlert && (
+        <CancelAlert
+          title={cancelAlert.title}
+          body={cancelAlert.body}
+          onDismiss={() => setCancelAlert(null)}
+        />
+      )}
+
       {/* ---------- order inbox: every waiting order, oldest first ---------- */}
       <KitchenBoard
+        guestCancelled={guestCancelled}
+        parcelCancels={parcelCancels}
+        onParcelCancelAnswer={answerParcelCancel}
         orders={queue}
         meta={new Map((board?.pending_meta ?? []).map((m) => [m.id, m]))}
         cancels={cancels}

@@ -18,6 +18,7 @@ import { formatRupees } from '../lib/format';
 import { newId, readJson, writeJson } from '../lib/net';
 import {
   cancelParcelRound,
+  requestParcelCancel,
   fetchParcel,
   isPayAtPickup,
   parcelCanAddOn,
@@ -30,7 +31,9 @@ import {
 import { downloadParcelReceipt, type ReceiptRestaurant } from '../lib/receipt';
 import { t } from '../lib/strings';
 import { Button, EmptyState, Skeleton } from '../ui';
+import { CancelSheet } from './CancelSheet';
 import { CartSheet } from './CartSheet';
+import { reasonText, type CancelReason } from '../lib/cancel';
 import { ItemSheet } from './ItemSheet';
 import { MenuList } from './MenuList';
 import { CouponBox } from './CouponBox';
@@ -252,12 +255,22 @@ export function ParcelPage() {
             ) : null
           }
           onMenu={() => setView('menu')}
-          onCancel={async (roundId) => {
+          onCancel={async (roundId, reason, note) => {
             try {
-              const p = await cancelParcelRound(roundId);
+              const p = await cancelParcelRound(roundId, reason, note);
               setInfo((i) => (i ? { ...i, parcel: p } : i));
+              return null;
             } catch (e) {
-              setError(friendlyError(e));
+              return friendlyError(e);
+            }
+          }}
+          onAskCancel={async (roundId, reason, note) => {
+            try {
+              const p = await requestParcelCancel(roundId, reason, note);
+              setInfo((i) => (i ? { ...i, parcel: p } : i));
+              return null;
+            } catch (e) {
+              return friendlyError(e);
             }
           }}
           error={error}
@@ -349,19 +362,35 @@ export function ParcelPage() {
   );
 }
 
+type ParcelCancel = (roundId: string, reason: CancelReason, note: string) => Promise<string | null>;
+
 function ParcelStatus({
   parcel,
   onMenu,
   onCancel,
+  onAskCancel,
   error,
   couponSlot = null,
 }: {
   couponSlot?: ReactNode;
   parcel: Parcel;
   onMenu: () => void;
-  onCancel: (roundId: string) => void;
+  /** Cancel a waiting round (reason required). null = done, else the error. */
+  onCancel: ParcelCancel;
+  /** Accepted, not paid: ask staff to cancel. */
+  onAskCancel: ParcelCancel;
   error: string | null;
 }) {
+  const [sheet, setSheet] = useState<{ id: string; mode: 'cancel' | 'ask' } | null>(null);
+  const [sheetBusy, setSheetBusy] = useState(false);
+  const [sheetErr, setSheetErr] = useState<string | null>(null);
+  const openSheet = (id: string, mode: 'cancel' | 'ask') => {
+    setSheetErr(null);
+    setSheet({ id, mode });
+  };
+  const recentAnswer = [...parcel.rounds]
+    .reverse()
+    .find((r) => r.cancel_result === 'allowed' && r.status === 'cancelled');
   const stage = parcelStage(parcel);
   const pickup = isPayAtPickup(parcel);
   // pay first: Ordered → Pay → Preparing → Ready · pay at pickup: Ordered → Preparing → Ready → Pay & collect
@@ -548,15 +577,67 @@ function ParcelStatus({
                 <span>{t.total}</span>
                 <span className="tabular-nums">{formatRupees(r.total)}</span>
               </p>
+              {r.cancel_requested_at ? (
+                <div
+                  data-testid="parcel-cancel-status"
+                  className={`mt-2 rounded-xl px-3 py-2 text-sm ${
+                    r.cancel_result === 'kept'
+                      ? 'bg-surface-2 text-ink-2'
+                      : 'bg-warning-soft text-warning'
+                  }`}
+                >
+                  <p className="font-bold">
+                    {r.cancel_result === 'kept' ? t.parcelCancelKept : t.cancelGuestWaiting}
+                  </p>
+                  <p className="opacity-80">
+                    {t.cancelReasonLabel}: {reasonText(r.cancel_reason, r.cancel_note)}
+                  </p>
+                </div>
+              ) : (
+                r.status === 'accepted' &&
+                parcel.status === 'open' && (
+                  <button
+                    type="button"
+                    onClick={() => openSheet(r.id, 'ask')}
+                    className="mt-1 min-h-10 text-sm font-bold text-muted underline underline-offset-4"
+                  >
+                    {t.cancelGuestAsk}
+                  </button>
+                )
+              )}
             </li>
           );
         })}
       </ul>
 
+      {recentAnswer && (
+        <p role="status" className="rounded-2xl bg-success-soft p-3 text-sm font-bold text-success">
+          {t.parcelCancelAllowed}
+        </p>
+      )}
       {pending && (
-        <Button variant="secondary" onClick={() => onCancel(pending.id)}>
+        <Button variant="secondary" onClick={() => openSheet(pending.id, 'cancel')}>
           {t.cancelOrder}
         </Button>
+      )}
+      {sheet && (
+        <CancelSheet
+          mode={sheet.mode}
+          busy={sheetBusy}
+          error={sheetErr}
+          onClose={() => setSheet(null)}
+          onConfirm={async (reason, note) => {
+            setSheetBusy(true);
+            const e = await (sheet.mode === 'cancel' ? onCancel : onAskCancel)(
+              sheet.id,
+              reason,
+              note,
+            );
+            setSheetBusy(false);
+            if (e) setSheetErr(e);
+            else setSheet(null);
+          }}
+        />
       )}
       {stage === 'preparing' && (
         <Button variant="secondary" onClick={onMenu}>

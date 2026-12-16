@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { BillTotals } from '../customer/OrderView';
+import { reasonText, tableToken } from '../lib/cancel';
 import { removeCouponFromBill } from '../lib/coupons';
 import { useAuth } from '../lib/auth';
 import { fetchOwnerBill, istTime, type OwnerBill } from '../lib/billing';
@@ -160,6 +161,8 @@ export function BillSheet({
             <li key={r.id} className="py-2">
               <p className="text-sm font-bold text-muted">
                 {t.round} {r.round_no} · {istTime(r.placed_at)}
+                {tableToken(r.token_no) && ` · ${tableToken(r.token_no)}`}
+                {r.customer_name && ` · ${r.customer_name}`}
                 {r.status !== 'accepted' && ` · ${r.status}`}
               </p>
               {r.cancel_requested_at && (
@@ -177,7 +180,9 @@ export function BillSheet({
                     : r.cancel_result === 'kept'
                       ? t.cancelWasKept
                       : t.cancelAskTitle}
-                  {r.cancel_note ? ` · "${r.cancel_note}"` : ''}
+                  {r.cancel_reason || r.cancel_note
+                    ? ` · ${reasonText(r.cancel_reason, r.cancel_note)}`
+                    : ''}
                 </p>
               )}
               <ul>

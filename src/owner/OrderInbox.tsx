@@ -1,3 +1,4 @@
+import { reasonText, tableToken } from '../lib/cancel';
 import { formatRupees } from '../lib/format';
 import {
   isLate,
@@ -274,7 +275,8 @@ export function CancelCard({
             {t.cancelAskTitle}
           </p>
           <p className="truncate text-xs font-bold text-muted">
-            {t.table} {c.table_number} · {t.round} {c.round_no} ·{' '}
+            {t.table} {c.table_number} · {t.round} {c.round_no}
+            {tableToken(c.token_no) ? ` · ${tableToken(c.token_no)}` : ''} ·{' '}
             {waitedMinutes(c.requested_at, now)}m
           </p>
         </div>
@@ -282,8 +284,12 @@ export function CancelCard({
       <p className="line-clamp-2 text-[13.5px] leading-snug text-ink-2">
         {c.items.map((i) => `${i.qty}× ${i.name}`).join(', ')} ·{' '}
         <b className="tabular-nums">{formatRupees(total)}</b>
-        {c.note ? ` · “${c.note}”` : ''}
       </p>
+      {(c.reason || c.note) && (
+        <p className="rounded-xl bg-surface px-2.5 py-1.5 text-[13px] font-bold text-[#a3251d]">
+          {t.cancelReasonLabel}: {reasonText(c.reason, c.note)}
+        </p>
+      )}
       {canDecide ? (
         <div className="grid grid-cols-2 gap-2">
           <button

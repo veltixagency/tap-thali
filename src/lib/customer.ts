@@ -56,6 +56,10 @@ export interface BillRound {
   cancel_note?: string | null;
   /** Staff answer: allowed (items cancelled) or kept. null = still waiting. */
   cancel_result?: 'allowed' | 'kept' | null;
+  /** Why the guest cancelled or asked to cancel (only their own rounds). */
+  cancel_reason?: string | null;
+  /** Daily table token (T-1, T-2 …), given when staff accept the round. */
+  token_no?: number | null;
   items: BillItem[];
 }
 export interface Bill {
@@ -271,21 +275,24 @@ export async function orderMore(token: string) {
   return must(await customerDb().rpc('customer_order_more', { p_qr_token: token }));
 }
 
-export async function cancelOrder(orderId: string) {
+export async function cancelOrder(orderId: string, reason: string, note: string) {
   await ensureCustomerLogin();
   return must(
     await customerDb().rpc('customer_cancel_pending_order', {
       p_order_id: orderId,
+      p_reason: reason,
+      p_note: note.trim() || null,
     }),
   );
 }
 
 /** After a round was accepted the guest can only ASK to cancel it; staff decide. */
-export async function requestCancel(orderId: string, note: string) {
+export async function requestCancel(orderId: string, reason: string, note: string) {
   await ensureCustomerLogin();
   return must(
     await customerDb().rpc('customer_request_cancel', {
       p_order_id: orderId,
+      p_reason: reason,
       p_note: note.trim() || null,
     }),
   ) as {

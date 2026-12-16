@@ -62,7 +62,7 @@ select throws_ok(format($$ select public.customer_parcel_order(%L,
   '[{"item_id":"30000000-0000-4000-a000-000000000008","qty":1}]', 'pbp-000000002') $$, tests.v('qr')),
   'P0001', 'DEVICE_BLOCKED', 'blocked phone cannot order another parcel');
 select throws_ok($$ select public.customer_place_order('demo-spice-garden-table-02',
-  '[{"item_id":"30000000-0000-4000-a000-000000000008","qty":1}]', 'pbp-000000003') $$,
+  '[{"item_id":"30000000-0000-4000-a000-000000000008","qty":1}]', 'pbp-000000003', 'Guest') $$,
   'P0001', null, 'blocked phone cannot order at a table either');
 reset role;
 

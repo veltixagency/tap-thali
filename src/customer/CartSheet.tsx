@@ -16,7 +16,10 @@ export function CartSheet({
   onSetQty,
   onClose,
   onPlace,
+  nameRequired = false,
 }: {
+  /** Table orders: the waiter needs a name to bring the food. */
+  nameRequired?: boolean;
   lines: CartLine[];
   name: string;
   note: string;
@@ -89,9 +92,10 @@ export function CartSheet({
             </p>
           )}
           <Input
-            label={t.yourName}
+            label={nameRequired ? t.yourNameTable : t.yourName}
             value={name}
             maxLength={NAME_MAX}
+            required={nameRequired}
             autoComplete="given-name"
             onChange={(e) => onName(e.target.value)}
           />

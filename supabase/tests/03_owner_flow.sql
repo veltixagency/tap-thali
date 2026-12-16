@@ -35,7 +35,7 @@ select plan(65);
 select tests.act_as('c0000000-0000-4000-a000-000000000001');
 insert into tests.vars select 'r1', public.customer_place_order('demo-spice-garden-table-01',
   '[{"item_id":"30000000-0000-4000-a000-000000000004","qty":1,"options":[{"option_id":"50000000-0000-4000-a000-000000000001","qty":2}]},
-    {"item_id":"30000000-0000-4000-a000-000000000001","qty":1}]', 'flow-key-r1-0001') ->> 'order_id';
+    {"item_id":"30000000-0000-4000-a000-000000000001","qty":1}]', 'flow-key-r1-0001', 'Guest') ->> 'order_id';
 select throws_ok($$ select public.customer_request_bill('demo-spice-garden-table-01') $$, 'P0001', 'PENDING_ORDER_EXISTS',
                  'cannot ask for the bill while a round is still pending');
 select throws_ok(format($$ select public.owner_decide_order(%L, 'accept') $$, tests.v('r1')), 'P0001', 'NOT_ALLOWED',
@@ -65,7 +65,7 @@ select is((select grand_total from public.table_sessions where id = tests.v('s1'
 select tests.act_as('c0000000-0000-4000-a000-000000000002');
 insert into tests.vars select 'r2', public.customer_place_order('demo-spice-garden-table-01',
   '[{"item_id":"30000000-0000-4000-a000-000000000008","qty":2},{"item_id":"30000000-0000-4000-a000-000000000009","qty":1}]',
-  'flow-key-r2-0001') ->> 'order_id';
+  'flow-key-r2-0001', 'Guest') ->> 'order_id';
 reset role;
 select is((select session_id::text from public.orders where id = tests.v('r2')::uuid), tests.v('s1'),
           'second phone at the same table joins the same bill');
@@ -87,7 +87,7 @@ select is((select subtotal from public.table_sessions where id = tests.v('s1')::
 -- =====================================================================
 select tests.act_as('c0000000-0000-4000-a000-000000000001');
 insert into tests.vars select 'r3', public.customer_place_order('demo-spice-garden-table-01',
-  '[{"item_id":"30000000-0000-4000-a000-000000000007","qty":1}]', 'flow-key-r3-0001') ->> 'order_id';
+  '[{"item_id":"30000000-0000-4000-a000-000000000007","qty":1}]', 'flow-key-r3-0001', 'Guest') ->> 'order_id';
 reset role;
 select tests.act_as('00000000-0000-4000-a000-000000000002');
 select throws_ok(format($$ select public.owner_decide_order(%L, 'reject', '  ') $$, tests.v('r3')), 'P0001', 'REASON_REQUIRED',
@@ -214,7 +214,7 @@ reset role;
 -- =====================================================================
 select tests.act_as('c0000000-0000-4000-a000-000000000002');
 insert into tests.vars select 'r4', public.customer_place_order('demo-spice-garden-table-01',
-  '[{"item_id":"30000000-0000-4000-a000-000000000008","qty":1}]', 'flow-key-r4-0001') ->> 'order_id';
+  '[{"item_id":"30000000-0000-4000-a000-000000000008","qty":1}]', 'flow-key-r4-0001', 'Guest') ->> 'order_id';
 reset role;
 select tests.act_as('00000000-0000-4000-a000-000000000002');
 select throws_ok(format($$ select public.owner_mark_paid(%L, '[{"method":"cash","amount":548}]') $$, tests.v('s1')),
@@ -239,7 +239,7 @@ reset role;
 -- next customer gets a brand new bill
 select tests.act_as('c0000000-0000-4000-a000-000000000003');
 insert into tests.vars select 's2', public.customer_place_order('demo-spice-garden-table-01',
-  '[{"item_id":"30000000-0000-4000-a000-000000000008","qty":1}]', 'flow-key-new-0001') ->> 'session_id';
+  '[{"item_id":"30000000-0000-4000-a000-000000000008","qty":1}]', 'flow-key-new-0001', 'Guest') ->> 'session_id';
 reset role;
 select isnt(tests.v('s2'), tests.v('s1'), 'next customer at the same table starts a new bill');
 select is((select bill_no from public.table_sessions where id = tests.v('s2')::uuid), 2, 'bill number goes up to 2');
@@ -264,7 +264,7 @@ reset role;
 
 select tests.act_as('c0000000-0000-4000-a000-000000000004');
 select public.customer_place_order('demo-spice-garden-table-06',
-  '[{"item_id":"30000000-0000-4000-a000-000000000008","qty":1}]', 'flow-key-t6-0001');
+  '[{"item_id":"30000000-0000-4000-a000-000000000008","qty":1}]', 'flow-key-t6-0001', 'Guest');
 reset role;
 select tests.act_as('00000000-0000-4000-a000-000000000002');
 select throws_ok($$ select public.owner_set_table_count('10000000-0000-4000-a000-000000000001', 4) $$, 'P0001',

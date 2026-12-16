@@ -26,7 +26,7 @@ select plan(33);
 select tests.act_as('c0000000-0000-4000-a000-000000000001');
 insert into tests.vars select 'a1', public.customer_place_order('demo-spice-garden-table-04',
   '[{"item_id":"30000000-0000-4000-a000-000000000005","qty":1},{"item_id":"30000000-0000-4000-a000-000000000008","qty":2}]',
-  'bill-a-key-0001') ->> 'order_id';
+  'bill-a-key-0001', 'Guest') ->> 'order_id';
 reset role;
 insert into tests.vars select 'sa', session_id::text from public.orders where id = tests.v('a1')::uuid;
 select is((select cost_snapshot from public.order_items where order_id = tests.v('a1')::uuid
@@ -94,7 +94,7 @@ reset role;
 select tests.act_as('c0000000-0000-4000-a000-000000000002');
 insert into tests.vars select 'b1', public.customer_place_order('demo-spice-garden-table-05',
   '[{"item_id":"30000000-0000-4000-a000-000000000004","qty":1},{"item_id":"30000000-0000-4000-a000-000000000001","qty":1}]',
-  'bill-b-key-0001') ->> 'order_id';
+  'bill-b-key-0001', 'Guest') ->> 'order_id';
 reset role;
 insert into tests.vars select 'sb', session_id::text from public.orders where id = tests.v('b1')::uuid;
 select tests.act_as('00000000-0000-4000-a000-000000000002');
@@ -108,7 +108,7 @@ reset role;
 -- =============== table 6: rejected round + closed unpaid ===============
 select tests.act_as('c0000000-0000-4000-a000-000000000003');
 insert into tests.vars select 'c1', public.customer_place_order('demo-spice-garden-table-06',
-  '[{"item_id":"30000000-0000-4000-a000-000000000010","qty":1}]', 'bill-c-key-0001') ->> 'order_id';
+  '[{"item_id":"30000000-0000-4000-a000-000000000010","qty":1}]', 'bill-c-key-0001', 'Guest') ->> 'order_id';
 reset role;
 insert into tests.vars select 'sc', session_id::text from public.orders where id = tests.v('c1')::uuid;
 select tests.act_as('00000000-0000-4000-a000-000000000002');
@@ -116,7 +116,7 @@ select public.owner_decide_order(tests.v('c1')::uuid, 'accept');
 reset role;
 select tests.act_as('c0000000-0000-4000-a000-000000000003');
 insert into tests.vars select 'c2', public.customer_place_order('demo-spice-garden-table-06',
-  '[{"item_id":"30000000-0000-4000-a000-000000000010","qty":1}]', 'bill-c-key-0002') ->> 'order_id';
+  '[{"item_id":"30000000-0000-4000-a000-000000000010","qty":1}]', 'bill-c-key-0002', 'Guest') ->> 'order_id';
 reset role;
 select tests.act_as('00000000-0000-4000-a000-000000000002');
 select public.owner_decide_order(tests.v('c2')::uuid, 'reject', 'Duplicate');

@@ -44,7 +44,7 @@ reset role;
 -- ---------- table bill ----------
 select tests.act_as('c0000000-0000-4000-a000-000000000041');
 insert into tests.vars select 'o1', public.customer_place_order('demo-spice-garden-table-04',
-  '[{"item_id":"30000000-0000-4000-a000-000000000008","qty":2}]', 'gst-inv-0001') ->> 'order_id';
+  '[{"item_id":"30000000-0000-4000-a000-000000000008","qty":2}]', 'gst-inv-0001', 'Guest') ->> 'order_id';
 reset role;
 insert into tests.vars select 's1', session_id::text from public.orders where id = tests.v('o1')::uuid;
 
