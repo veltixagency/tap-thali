@@ -6,7 +6,7 @@
  */
 import { t } from './strings';
 
-export const FEATURE_KEYS = ['parcel', 'call_waiter', 'wifi', 'reviews', 'coupons'] as const;
+export const FEATURE_KEYS = ['parcel', 'call_waiter', 'wifi', 'reviews', 'coupons', 'kot'] as const;
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
 
 /** What the guest phone receives: every key, always true/false. */
@@ -29,4 +29,5 @@ export const FEATURE_INFO: Record<FeatureKey, { label: string; help: string }> =
   wifi: { label: t.featureWifi, help: t.featureWifiHelp },
   reviews: { label: t.featureReviews, help: t.featureReviewsHelp },
   coupons: { label: t.featureCoupons, help: t.featureCouponsHelp },
+  kot: { label: t.featureKot, help: t.featureKotHelp },
 };

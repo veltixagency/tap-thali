@@ -25,7 +25,9 @@ import {
   type ParcelRound,
 } from '../lib/parcel';
 import { t } from '../lib/strings';
-import { useToast } from '../ui';
+import { parcelTickets, tableTicket, type KotTicket } from '../lib/kot';
+import { IconPrint, useToast } from '../ui';
+import { useKot } from './kot';
 import { CancelCard, InboxCard } from './OrderInbox';
 
 /*
@@ -158,7 +160,8 @@ export function KitchenBoard({
           )}
           {t.boardTitle}
         </h2>
-        <div className="flex items-center gap-2 text-xs font-extrabold">
+        <div className="flex flex-wrap items-center gap-2 text-xs font-extrabold">
+          <AutoPrintSwitch />
           <span className="rounded-full bg-[#fff3d6] px-2.5 py-1 text-[#8a5a00]">
             ▌ {t.legendTable}
           </span>
@@ -315,6 +318,7 @@ export function KitchenBoard({
                 </p>
               )}
               <Items items={k.items} note={k.note} />
+              <TicketButton tickets={[tableTicket(k)]} label={`T${k.table_number}`} />
               <Action
                 busy={busy === k.id}
                 disabled={busy !== null}
@@ -344,6 +348,7 @@ export function KitchenBoard({
                   </p>
                 )}
                 <Items items={parcelCookItems(p)} />
+                <TicketButton tickets={parcelTickets(p)} label={`P-${p.token_no}`} />
                 {waiting ? (
                   <p className="rounded-xl bg-[#f7f5ff] p-2 text-xs font-bold text-[#4b3fb0]">
                     {t.parcelAddOnWaiting}
@@ -436,6 +441,61 @@ export function KitchenBoard({
         </Column>
       </div>
     </section>
+  );
+}
+
+/** Kitchen ticket: print, or print again (marked REPRINT). Hidden when the admin switched it off. */
+function TicketButton({ tickets, label }: { tickets: KotTicket[]; label: string }) {
+  const { enabled, sent, print } = useKot();
+  if (!enabled || tickets.length === 0) return null;
+  const fresh = tickets.filter((x) => sent(x.key) === 0);
+  const again = fresh.length === 0;
+  return (
+    <div className="flex items-center justify-between gap-2">
+      <span
+        data-testid={`kot-status-${label}`}
+        className="flex min-w-0 items-center gap-1 text-xs font-extrabold text-success"
+      >
+        {again && <>✓ {t.kotSent}</>}
+      </span>
+      <button
+        type="button"
+        onClick={() => print(again ? tickets : fresh)}
+        aria-label={`${again ? t.kotPrintAgain : t.kotPrint}: ${label}`}
+        className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl border-2 border-line bg-surface px-3 text-[13px] font-extrabold text-ink hover:border-ink"
+      >
+        <IconPrint size={16} />
+        {again ? t.kotPrintAgain : t.kotPrint}
+      </button>
+    </div>
+  );
+}
+
+/** Quick switch for the device with the printer (same setting as in Settings). */
+function AutoPrintSwitch() {
+  const { enabled, settings, change } = useKot();
+  if (!enabled) return null;
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={settings.auto}
+      onClick={() => change({ auto: !settings.auto })}
+      className={`inline-flex min-h-11 items-center gap-2 rounded-full border-2 px-3 ${
+        settings.auto ? 'border-success text-success' : 'border-line text-muted'
+      }`}
+    >
+      <IconPrint size={16} />
+      {t.kotAutoShort}
+      <span
+        aria-hidden
+        className={`relative h-5 w-9 rounded-full ${settings.auto ? 'bg-success' : 'bg-muted/45'}`}
+      >
+        <span
+          className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-[left] ${settings.auto ? 'left-[1.125rem]' : 'left-0.5'}`}
+        />
+      </span>
+    </button>
   );
 }
 

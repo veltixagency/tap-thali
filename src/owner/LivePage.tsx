@@ -39,6 +39,7 @@ import {
   SkeletonList,
 } from '../ui';
 import { KitchenBoard } from './KitchenBoard';
+import { useKot } from './kot';
 import { useShift } from './shift';
 import { decideParcelCancel, fetchLiveParcels, type Parcel } from '../lib/parcel';
 import { ShopSwitchSheet } from './ShopSwitch';
@@ -505,6 +506,7 @@ export function LivePage() {
   const [board, setBoard] = useState<LiveBoard | null>(() => cachedBoard(restaurant.id));
   const [loadError, setLoadError] = useState(false);
   const { shiftOn, startShift, endShift } = useShift();
+  const { feed: feedKot } = useKot();
   // The order opened in the full popup (details / remove items / reject reason / block)
   const [detail, setDetail] = useState<{
     id: string;
@@ -531,6 +533,7 @@ export function LivePage() {
     try {
       const b = await fetchBoard(restaurant.id);
       setBoard(b);
+      feedKot({ board: b });
       setLoadError(false);
     } catch {
       setLoadError(true); // keep showing the last saved board
@@ -539,6 +542,7 @@ export function LivePage() {
     fetchLiveParcels()
       .then((r) => {
         setParcels(r.parcels);
+        feedKot({ parcels: r.parcels });
         setHasParcelQr(r.has_qr);
         setParcelAccepting(r.accepting ?? true);
       })
@@ -549,7 +553,7 @@ export function LivePage() {
         .then(setToday)
         .catch(() => undefined); // optional extra: never blocks the live board
     }
-  }, [restaurant.id, isOwner]);
+  }, [restaurant.id, isOwner, feedKot]);
 
   useEffect(() => {
     void load();

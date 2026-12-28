@@ -25,6 +25,7 @@ import { useOwner } from './OwnerLayout';
 import { BlockedSection } from './BlockedSection';
 import { GstCard } from './GstCard';
 import { AlertSoundCard, SecurityCard, SettingsCard } from './SettingsBits';
+import { KotCard } from './KotCard';
 import { StaffSection } from './StaffSection';
 
 export function SettingsPage() {
@@ -140,6 +141,7 @@ export function SettingsPage() {
   const parcelOn = featureOn(restaurant.features, 'parcel');
   const wifiOn = featureOn(restaurant.features, 'wifi');
   const reviewsOn = featureOn(restaurant.features, 'reviews');
+  const kotOn = featureOn(restaurant.features, 'kot');
   const nav = [
     ...(isOwner
       ? [
@@ -153,6 +155,7 @@ export function SettingsPage() {
           { id: 'blocked', label: t.blockedSection },
         ]
       : []),
+    ...(kotOn ? [{ id: 'kot', label: t.kotSection }] : []),
     { id: 'alert', label: t.alertSection },
     { id: 'security', label: t.securitySection },
     { id: 'appearance', label: t.appearanceSection },
@@ -504,6 +507,8 @@ export function SettingsPage() {
 
           {isOwner && <StaffSection />}
           {isOwner && <BlockedSection />}
+
+          <KotCard />
 
           <AlertSoundCard />
 

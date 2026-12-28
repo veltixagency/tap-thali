@@ -79,8 +79,21 @@ export interface LiveBoard {
   off_tables?: string[];
   /** Guests who cancelled in the last 10 minutes (table before accept, parcel any time). */
   guest_cancelled?: GuestCancelled[];
+  /** Accepted table orders whose cancel was allowed in the last 10 minutes (for the kitchen ticket). */
+  kitchen_cancelled?: KitchenCancelled[];
   /** Parcel guests asking to cancel an accepted, unpaid order. */
   parcel_cancel_requests?: ParcelCancelRequest[];
+}
+
+export interface KitchenCancelled {
+  id: string; // order id
+  round_no: number;
+  token_no: number | null;
+  table_number: number;
+  table_label: string | null;
+  customer_name: string | null;
+  at: string;
+  items: { name: string; qty: number }[];
 }
 
 export interface GuestCancelled {

@@ -8,6 +8,7 @@ import { featureOn } from '../lib/features';
 import { t } from '../lib/strings';
 import type { Restaurant, StaffRow } from '../lib/types';
 import { useAsync } from '../lib/useAsync';
+import { KotProvider } from './kot';
 import { ShiftProvider } from './shift';
 import { SyncPanel } from './SyncPanel';
 import { useOwnerSync } from './useSync';
@@ -262,6 +263,7 @@ function OwnerShell() {
     <Ctx.Provider
       value={{ restaurant, setRestaurant: setData, staff, isOwner, dark, setDark, syncNow }}
     >
+      <KotProvider key={restaurant.id} restaurant={restaurant}>
       <ShiftProvider restaurantId={restaurant.id}>
         <OfflineBanner />
         <div className="flex min-h-dvh">
@@ -341,6 +343,7 @@ function OwnerShell() {
           </div>
         </div>
       </ShiftProvider>
+      </KotProvider>
     </Ctx.Provider>
   );
 }

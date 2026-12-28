@@ -250,6 +250,19 @@ Analytics (Asia/Kolkata time): aaj/hafta/mahina sale; profit = sale − (cost_pr
 
 Notifications: sound sirf "Start shift" ke baad; Screen Wake Lock; Web Push (iPhone pe sirf Home Screen install ke baad).
 
+## Kitchen ticket (KOT) print
+
+Added Dec 2026 (owner of the repo agreed). Admin switch `kot`: Basic off, Standard / Premium on, per restaurant changeable.
+
+- Printing uses the browser's own print, so any printer that works with the device works (Windows driver, Android print app). No printer SDK.
+- Auto print is OFF until someone switches it on, on the device with the printer. Settings and the "already sent" list are on that device only (localStorage).
+- One ticket per accepted round, printed once. Round 2+ says Add-on. A second print says Reprint. No prices.
+- Pay-first parcels print after payment; pay-at-pickup parcels right after accept.
+- A cancel that staff allow prints CANCELLED, if this device printed the first ticket. The board sends `kitchen_cancelled` (last 10 min).
+- The browser cannot see if paper came out: the app only says "Sent to printer".
+- Orders older than 2 hours are not printed by themselves.
+- Silent print on Windows: start Chrome with `--kiosk-printing` (prints on the default printer).
+
 ## Multi-restaurant plan aur honest limits
 
 Ek codebase, ek database, har restaurant ek row. Naya client = admin panel me "Add restaurant". Branding per client: logo, colour, cover (settings se).

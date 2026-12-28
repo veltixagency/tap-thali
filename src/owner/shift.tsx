@@ -23,6 +23,7 @@ import { readJson, writeJson } from '../lib/net';
 import { fetchLiveParcels, type Parcel } from '../lib/parcel';
 import { enablePush } from '../lib/push';
 import { t } from '../lib/strings';
+import { useKot } from './kot';
 
 /*
  * The shift lives in the owner layout, not in the Live page, so it stays on when
@@ -129,6 +130,7 @@ export function ShiftProvider({
 /** Runs only when you are NOT on the Live page (Live has its own full inbox). */
 function AwayWatcher({ restaurantId, shiftOn }: { restaurantId: string; shiftOn: boolean }) {
   const location = useLocation();
+  const { feed: feedKot } = useKot();
   const away = location.pathname !== '/owner' && location.pathname !== '/owner/';
   const [board, setBoard] = useState<LiveBoard | null>(null);
   const [parcels, setParcels] = useState<Parcel[]>([]);
@@ -145,10 +147,18 @@ function AwayWatcher({ restaurantId, shiftOn }: { restaurantId: string; shiftOn:
     let alive = true;
     const load = () => {
       void fetchBoard(restaurantId)
-        .then((b) => alive && setBoard(b))
+        .then((b) => {
+          if (!alive) return;
+          setBoard(b);
+          feedKot({ board: b });
+        })
         .catch(() => undefined);
       void fetchLiveParcels()
-        .then((r) => alive && setParcels(r.parcels))
+        .then((r) => {
+          if (!alive) return;
+          setParcels(r.parcels);
+          feedKot({ parcels: r.parcels });
+        })
         .catch(() => undefined);
     };
     load();
@@ -159,7 +169,7 @@ function AwayWatcher({ restaurantId, shiftOn }: { restaurantId: string; shiftOn:
       stop();
       window.clearInterval(poll);
     };
-  }, [away, restaurantId]);
+  }, [away, restaurantId, feedKot]);
 
   const orders = board?.pending ?? [];
   const cancels = [

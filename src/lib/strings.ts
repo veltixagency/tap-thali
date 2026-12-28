@@ -1109,6 +1109,8 @@ export const en = {
   featureCoupons: 'Festival coupons',
   featureCouponsHelp:
     'Owner makes coupon codes for special days; guests type the code on their bill.',
+  featureKot: 'Kitchen ticket print',
+  featureKotHelp: 'Prints a ticket for the kitchen when an order is accepted.',
   featureOnToast: 'switched on',
   featureOffToast: 'switched off',
   featuresOffCount: 'off',
@@ -1121,6 +1123,34 @@ export const en = {
   parcelOpenedToast: 'Parcel orders open',
   switchTablesOff: 'Tables off',
   switchParcelOff: 'Parcel off',
+
+  // kitchen ticket (KOT): words on the paper
+  kotParcel: 'Parcel',
+  kotAddOn: 'Add-on',
+  kotReprint: 'Reprint',
+  kotCancelled: 'CANCELLED',
+  kotDoNotMake: 'Do not make. Mat banao.',
+  kotNote: 'Note',
+  kotTotalQty: 'Total qty',
+  // kitchen ticket: owner app
+  kotSection: 'Kitchen printing',
+  kotSectionHelp: 'Saved on this device only. Set it on the device connected to the printer.',
+  kotAuto: 'Print by itself on Accept',
+  kotAutoHelp: 'Keep Tap Thali open on this device. Off: tap Print on each order.',
+  kotTables: 'Table orders',
+  kotParcels: 'Parcel orders',
+  kotParcelsHelp: 'Pay-first parcels print after payment.',
+  kotPaper: 'Paper size',
+  kotCopies: 'Copies',
+  kotTest: 'Print test ticket',
+  kotTestHelp: 'No printer yet? Choose “Save as PDF” in the print window to see the ticket.',
+  kotTestName: 'Test',
+  kotTestNote: 'Less spicy',
+  kotPreview: 'Ticket preview',
+  kotAutoShort: 'Auto print',
+  kotPrint: 'Print',
+  kotPrintAgain: 'Reprint',
+  kotSent: 'Sent to printer',
 
   // plans (admin + owner)
   planBasic: 'Basic',
