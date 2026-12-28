@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { go, loginOwner, setup } from './helpers';
 
 /** Kitchen ticket print. The board is served from this file, so each step is easy to control. */
@@ -69,6 +69,23 @@ async function board(page: Page, opts: { kot?: boolean } = {}) {
 }
 const papers = (page: Page) =>
   page.evaluate(() => (window as unknown as { papers: string[] }).papers);
+/** The switch sits in the top row; on phones behind "More". */
+async function autoPrint(page: Page, look: (sw: Locator) => Promise<unknown>) {
+  await expect(page.getByRole('heading', { name: 'Live tables' })).toBeAttached();
+  const more = page
+    .getByRole('navigation', { name: 'Owner menu' })
+    .getByRole('button', { name: 'More' });
+  const phone = await more.isVisible();
+  if (phone) await more.click();
+  await look(page.getByRole('switch', { name: 'Auto print' }));
+  if (phone) await page.keyboard.press('Escape');
+}
+/** Phones show one lane at a time: go to the kitchen. */
+async function kitchen(page: Page) {
+  await expect(page.getByRole('heading', { name: 'Live tables' })).toBeAttached();
+  const tab = page.getByRole('tab', { name: /Cooking/ });
+  if (await tab.isVisible()) await tab.click();
+}
 /** The app reloads the board when the tab comes to the front. */
 const refresh = (page: Page) =>
   page.evaluate(() => void document.dispatchEvent(new Event('visibilitychange')));
@@ -77,6 +94,7 @@ test('Print sends a ticket, the second time it is marked REPRINT', async ({ page
   const { extra } = await board(page);
   extra.kitchen = [table('a', 4, 12)];
   await loginOwner(page);
+  await kitchen(page);
   expect(await papers(page)).toHaveLength(0); // auto print is off by default
   await page.getByRole('button', { name: 'Print: T4' }).click();
   await expect(page.getByTestId('kot-status-T4')).toContainText('Sent to printer');
@@ -96,8 +114,9 @@ test('Auto print: new orders once, not the ones already cooking, also after a re
   const { extra } = await board(page);
   extra.kitchen = [table('a', 4, 12)];
   await loginOwner(page);
+  await kitchen(page);
   await expect(page.getByRole('button', { name: 'Print: T4' })).toBeVisible();
-  await page.getByRole('switch', { name: 'Auto print' }).click();
+  await autoPrint(page, (sw) => sw.click());
   await refresh(page);
   await page.waitForTimeout(400);
   expect(await papers(page)).toHaveLength(0);
@@ -114,10 +133,7 @@ test('Auto print: new orders once, not the ones already cooking, also after a re
   await page.waitForTimeout(400);
   expect(await papers(page)).toHaveLength(2);
   await page.reload();
-  await expect(page.getByRole('switch', { name: 'Auto print' })).toHaveAttribute(
-    'aria-checked',
-    'true',
-  );
+  await autoPrint(page, (sw) => expect(sw).toHaveAttribute('aria-checked', 'true'));
   await page.waitForTimeout(600);
   expect(await papers(page)).toHaveLength(0);
 });
@@ -149,9 +165,10 @@ test('admin switched it off: no button, no switch, no setting', async ({ page })
   const { extra } = await board(page, { kot: false });
   extra.kitchen = [table('a', 4, 12)];
   await loginOwner(page);
+  await kitchen(page);
   await expect(page.getByRole('button', { name: /Served/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /Print/ })).toHaveCount(0);
-  await expect(page.getByRole('switch', { name: 'Auto print' })).toHaveCount(0);
+  await autoPrint(page, (sw) => expect(sw).toHaveCount(0));
   await go(page, 'Settings');
   await expect(page.getByRole('heading', { name: 'Order alert sound' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Kitchen printing' })).toHaveCount(0);

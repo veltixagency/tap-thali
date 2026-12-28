@@ -214,7 +214,7 @@ function AwayWatcher({ restaurantId, shiftOn }: { restaurantId: string; shiftOn:
     <Link
       to="/owner"
       data-testid="away-pill"
-      className="no-print fixed bottom-[5.5rem] left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full bg-[#1b1b23] px-5 py-3 text-sm font-extrabold text-white shadow-lg md:bottom-6"
+      className="no-print fixed bottom-[6.75rem] left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full bg-[#1b1b23] px-5 py-3 text-sm font-extrabold text-white shadow-lg"
     >
       <span className="relative flex h-3 w-3" aria-hidden>
         <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#ffb21e] opacity-70" />

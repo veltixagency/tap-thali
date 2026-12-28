@@ -30,6 +30,9 @@ export interface TableInfo {
   /** Shop's Google Maps review link (optional, owner setting). */
   google_review_url?: string | null;
   menu: CustomerCategory[];
+  /** Id of this shop's live-menu channel, and the version of the menu above. */
+  live_id?: string;
+  menu_version?: number;
 }
 
 export interface BillItem {
@@ -115,6 +118,8 @@ export interface MySession {
   /** This phone paid (or was closed) on this table in the last 3 hours. */
   paid_here_recently?: boolean;
   owner_online: boolean;
+  /** Newest menu version: different from the loaded menu = load it again. */
+  menu_version?: number;
   call?: StaffCall | null;
   my_rating?: { stars: number; comment: string | null } | null;
 }
@@ -338,6 +343,27 @@ export function listenToBill(sessionId: string, onChange: () => void): () => voi
     .subscribe();
   return () => {
     void db.removeChannel(channel);
+  };
+}
+
+/** Live "the menu changed" pings (sold out, price, table or shop switched off). */
+export function listenToMenu(liveId: string, onChange: () => void): () => void {
+  let stop: (() => void) | null = null;
+  let ended = false;
+  ensureCustomerLogin()
+    .then(() => {
+      if (ended) return;
+      const db = customerDb();
+      const channel = db
+        .channel(`menu:${liveId}`, { config: { private: true } })
+        .on('broadcast', { event: 'menu' }, () => onChange())
+        .subscribe();
+      stop = () => void db.removeChannel(channel);
+    })
+    .catch(() => undefined); // no live line: the version check still catches every change
+  return () => {
+    ended = true;
+    stop?.();
   };
 }
 

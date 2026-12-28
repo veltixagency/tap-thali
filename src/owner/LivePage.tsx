@@ -1,498 +1,133 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { featureOn } from '../lib/features';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import * as api from '../lib/api';
 import { useAuth } from '../lib/auth';
+import { fetchAnalytics, istDate, type Analytics } from '../lib/billing';
+import { reasonText } from '../lib/cancel';
+import { friendlyError } from '../lib/errors';
+import { featureOn } from '../lib/features';
 import { formatRupees } from '../lib/format';
 import {
+  billsOf,
   cachedBoard,
   CANCELLED_SHOW_MIN,
+  COOK_LATE_MIN,
   fetchBoard,
   listenToRestaurant,
   playCallSound,
   playNewOrderSound,
   REPEAT_BEEP_MS,
   sortInbox,
-  tableState,
-  type LiveBoard,
-  type CancelRequest,
-  type LiveCall,
-  type PendingOrder,
-  type ParcelCancelRequest,
-  type TableState,
   waitedMinutes,
+  type CancelRequest,
+  type LiveBoard,
+  type LiveCall,
+  type LiveTable,
+  type ParcelCancelRequest,
+  type PendingOrder,
 } from '../lib/live';
-import { reasonText } from '../lib/cancel';
-import { CancelAlert } from './CancelCards';
 import { newId, useOnline } from '../lib/net';
 import { ownerOutbox, type OutboxAction } from '../lib/outbox';
-import { BillSheet } from './BillSheet';
-import { t } from '../lib/strings';
-import { fetchAnalytics, istDate, istTime, type Analytics } from '../lib/billing';
-import {
-  Card,
-  EmptyState,
-  ErrorState,
-  IconBell,
-  IconChart,
-  IconTable,
-  IconWallet,
-  SkeletonList,
-} from '../ui';
-import { KitchenBoard } from './KitchenBoard';
-import { useKot } from './kot';
-import { useShift } from './shift';
 import { decideParcelCancel, fetchLiveParcels, type Parcel } from '../lib/parcel';
-import { ShopSwitchSheet } from './ShopSwitch';
+import { t } from '../lib/strings';
+import { EmptyState, ErrorState, SkeletonList, useToast } from '../ui';
+import { BillSheet } from './BillSheet';
+import { CancelAlert } from './CancelCards';
+import { KitchenBoard, parcelBuckets, type Lane } from './KitchenBoard';
+import { useKot } from './kot';
 import { OrderPopup } from './OrderPopup';
 import { useOwner } from './OwnerLayout';
+import { useShift } from './shift';
+import { TablesBar, useTableSwitch } from './TablesBar';
+import { TableSheet } from './TableSheet';
 import { LIVE_CHANGED_EVENT, SYNCED_EVENT, useOutboxItems } from './useSync';
 
 const POLL_MS = 20_000;
 
-type Look = {
-  box: string;
-  num: string;
-  chip: string;
-  dot: string;
-  chairs: string;
-  top: string;
-  plates: boolean;
-  label: string;
-};
+const clock = (now: number) =>
+  new Intl.DateTimeFormat('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(now);
 
-const STATE_STYLE: Record<TableState, Look> = {
-  closed: {
-    box: 'border border-dashed border-line bg-surface/80 backdrop-blur-sm',
-    num: 'bg-surface-2 text-muted',
-    chip: 'bg-surface-2 text-muted',
-    dot: 'bg-muted',
-    chairs: 'text-muted/30',
-    top: 'text-muted/15',
-    plates: false,
-    label: t.tableStatusClosed,
-  },
-  free: {
-    box: 'border border-line/70 bg-surface',
-    num: 'bg-primary-soft text-accent-text',
-    chip: 'bg-surface-2 text-muted',
-    dot: 'bg-muted',
-    chairs: 'text-[#ffb21e]/60',
-    top: 'text-[#ffb21e]/20',
-    plates: false,
-    label: t.tableStatusFree,
-  },
-  pending: {
-    box: 'ring-2 ring-primary bg-linear-to-br from-primary-soft via-surface to-surface shadow-[0_14px_30px_-16px_rgb(255_178_30/0.9)]',
-    num: 'bg-primary text-on-primary shadow-[0_6px_14px_-6px_rgb(255_178_30/0.9)]',
-    chip: 'bg-primary text-on-primary',
-    dot: 'bg-on-primary animate-pulse',
-    chairs: 'text-[#ffb21e]',
-    top: 'text-[#ffb21e]/35',
-    plates: true,
-    label: t.tableStatusPending,
-  },
-  active: {
-    box: 'border border-success/25 bg-linear-to-br from-success-soft via-surface to-surface shadow-[0_14px_30px_-18px_rgb(30_122_68/0.6)]',
-    num: 'bg-success text-surface',
-    chip: 'bg-success-soft text-success',
-    dot: 'bg-success',
-    chairs: 'text-success/70',
-    top: 'text-success/20',
-    plates: true,
-    label: t.tableStatusActive,
-  },
-  bill: {
-    box: 'ring-2 ring-info/40 bg-linear-to-br from-info-soft via-surface to-surface shadow-[0_14px_30px_-18px_rgb(28_100_181/0.6)]',
-    num: 'bg-info text-surface',
-    chip: 'bg-info-soft text-info',
-    dot: 'bg-info',
-    chairs: 'text-info/70',
-    top: 'text-info/20',
-    plates: true,
-    label: t.tableStatusBill,
-  },
-};
-
-/** Top view of a round table with four chairs; plates appear when guests are seated. Decorative. */
-function TableTop({ look, className = '' }: { look: Look; className?: string }) {
-  return (
-    <svg aria-hidden viewBox="0 0 64 64" className={`pointer-events-none ${className}`}>
-      <g className={look.chairs} fill="currentColor">
-        <rect x="23" y="1" width="18" height="10" rx="5" />
-        <rect x="23" y="53" width="18" height="10" rx="5" />
-        <rect x="1" y="23" width="10" height="18" rx="5" />
-        <rect x="53" y="23" width="10" height="18" rx="5" />
-      </g>
-      <circle cx="32" cy="32" r="19" className={look.top} fill="currentColor" />
-      <circle
-        cx="32"
-        cy="32"
-        r="19"
-        className={look.chairs}
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.5"
-      />
-      {look.plates && (
-        <g fill="#fff" stroke="currentColor" strokeWidth="1.2" className={look.chairs}>
-          <circle cx="32" cy="20.5" r="4.5" />
-          <circle cx="32" cy="43.5" r="4.5" />
-          <circle cx="20.5" cy="32" r="4.5" />
-          <circle cx="43.5" cy="32" r="4.5" />
-        </g>
-      )}
-    </svg>
-  );
-}
-
-/** Faint restaurant-floor pattern (tables, chairs, cutlery) behind the tables section. Drawn here, no image file. */
-const FLOOR =
-  "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' fill='none' stroke='%23ffb21e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' opacity='0.10'%3E%3Ccircle cx='40' cy='40' r='12'/%3E%3Cpath d='M34 22h12M34 58h12M22 34v12M58 34v12'/%3E%3Crect x='112' y='112' width='34' height='24' rx='5'/%3E%3Cpath d='M118 106h8M132 106h8M118 142h8M132 142h8'/%3E%3Cpath d='M140 30v18M135 30v8a5 5 0 0 0 10 0v-8M140 48v14'/%3E%3Cpath d='M28 128c8 6 8 22 0 26v10'/%3E%3C/svg%3E\")";
-
-/** Hero illustration: serving cloche on a tray, a service bell and an order ticket. Decorative. */
-function LiveArt() {
-  return (
-    <svg
-      aria-hidden
-      viewBox="0 0 260 150"
-      className="pointer-events-none absolute -bottom-2 right-3 hidden h-40 w-auto md:block lg:right-8"
-    >
-      {/* order ticket */}
-      <g transform="rotate(-10 40 70)">
-        <path
-          d="M18 24h46v86l-6-5-6 5-6-5-6 5-6-5-6 5-5-5z"
-          fill="#fff"
-          stroke="#1b1b23"
-          strokeWidth="2.5"
-          strokeLinejoin="round"
-        />
-        <rect x="26" y="34" width="30" height="6" rx="3" fill="#1b1b23" />
-        <rect x="26" y="48" width="22" height="4" rx="2" fill="#c9c9d2" />
-        <rect x="26" y="58" width="28" height="4" rx="2" fill="#c9c9d2" />
-        <rect x="26" y="68" width="18" height="4" rx="2" fill="#c9c9d2" />
-        <rect x="26" y="82" width="30" height="12" rx="6" fill="#f25c54" />
-      </g>
-      {/* tray + cloche */}
-      <ellipse cx="148" cy="132" rx="78" ry="12" fill="#1b1b23" opacity="0.1" />
-      <rect x="72" y="116" width="152" height="10" rx="5" fill="#1b1b23" />
-      <path d="M86 116a62 62 0 0 1 124 0z" fill="#fff" stroke="#1b1b23" strokeWidth="2.5" />
-      <path
-        d="M104 100a46 46 0 0 1 30-34"
-        stroke="#ffd36e"
-        strokeWidth="6"
-        strokeLinecap="round"
-        fill="none"
-      />
-      <rect x="140" y="44" width="16" height="12" rx="4" fill="#1b1b23" />
-      <circle cx="148" cy="42" r="7" fill="#1b1b23" />
-      {/* steam */}
-      <path
-        d="M126 30c-5-6 5-10 0-18M170 30c-5-6 5-10 0-18"
-        stroke="#fff"
-        strokeWidth="3.5"
-        strokeLinecap="round"
-        fill="none"
-      />
-      {/* service bell */}
-      <g transform="translate(222 86)">
-        <rect x="-20" y="26" width="40" height="6" rx="3" fill="#1b1b23" />
-        <path d="M-16 26a16 16 0 0 1 32 0z" fill="#ffd36e" stroke="#1b1b23" strokeWidth="2.5" />
-        <circle cx="0" cy="8" r="3.5" fill="#1b1b23" />
-        <path
-          d="M-22 0l-6-6M22 0l6-6M0 -6v-8"
-          stroke="#fff"
-          strokeWidth="3"
-          strokeLinecap="round"
-        />
-      </g>
-      {/* sparkles */}
-      <path d="M90 22l3 8 8 3-8 3-3 8-3-8-8-3 8-3z" fill="#fff" />
-      <path d="M210 30l2 5 5 2-5 2-2 5-2-5-5-2 5-2z" fill="#fff" />
-    </svg>
-  );
-}
-
-const TONES = {
-  amber: {
-    icon: 'bg-linear-to-br from-[#ffc547] to-[#ff9f0a] text-[#1b1b23] shadow-[0_8px_18px_-8px_rgb(255_159_10/0.9)]',
-    card: 'from-primary-soft/80',
-    glow: 'shadow-[0_18px_36px_-22px_rgb(255_178_30/0.85)]',
-    mark: 'text-[#ffb21e]',
-    bar: 'bg-[#ffb21e]',
-  },
-  green: {
-    icon: 'bg-linear-to-br from-[#3fb874] to-[#1e7a44] text-white shadow-[0_8px_18px_-8px_rgb(30_122_68/0.8)]',
-    card: 'from-success-soft/80',
-    glow: 'shadow-[0_18px_36px_-22px_rgb(30_122_68/0.6)]',
-    mark: 'text-success',
-    bar: 'bg-success',
-  },
-  blue: {
-    icon: 'bg-linear-to-br from-[#4f95e8] to-[#1c64b5] text-white shadow-[0_8px_18px_-8px_rgb(28_100_181/0.8)]',
-    card: 'from-info-soft/80',
-    glow: 'shadow-[0_18px_36px_-22px_rgb(28_100_181/0.6)]',
-    mark: 'text-info',
-    bar: 'bg-info',
-  },
-  coral: {
-    icon: 'bg-linear-to-br from-[#ff8a7a] to-[#e0453c] text-white shadow-[0_8px_18px_-8px_rgb(242_92_84/0.8)]',
-    card: 'from-coral-soft/80',
-    glow: 'shadow-[0_18px_36px_-22px_rgb(242_92_84/0.6)]',
-    mark: 'text-coral',
-    bar: 'bg-coral',
-  },
-} as const;
-
-/** Small hand-drawn doodle in the top-right corner of each stat card. Decorative. */
-function Doodle({ tone }: { tone: keyof typeof TONES }) {
-  const common = {
-    fill: 'none',
-    stroke: 'currentColor',
-    strokeWidth: 2,
-    strokeLinecap: 'round' as const,
-    strokeLinejoin: 'round' as const,
-  };
-  return (
-    <svg
-      aria-hidden
-      viewBox="0 0 80 40"
-      className={`pointer-events-none absolute right-2 top-2 -z-10 hidden h-9 w-[4.5rem] opacity-60 md:block ${TONES[tone].mark}`}
-    >
-      {tone === 'amber' && (
-        <g {...common}>
-          <path d="M60 6l2 6 6 2-6 2-2 6-2-6-6-2 6-2z" fill="currentColor" stroke="none" />
-          <path
-            d="M40 10l1.2 3.5 3.5 1.2-3.5 1.2L40 19.4l-1.2-3.5-3.5-1.2 3.5-1.2z"
-            fill="currentColor"
-            stroke="none"
-          />
-          <path d="M8 30c6-8 12 8 18 0s12 8 18 0" />
-          <circle cx="74" cy="30" r="2" fill="currentColor" stroke="none" />
-        </g>
-      )}
-      {tone === 'green' && (
-        <g fill="currentColor">
-          {[0, 1, 2, 3].map((r) =>
-            [0, 1, 2, 3, 4].map((c) => (
-              <circle key={`${r}${c}`} cx={36 + c * 9} cy={6 + r * 9} r="1.8" />
-            )),
-          )}
-          <circle cx="18" cy="16" r="9" {...common} />
-        </g>
-      )}
-      {tone === 'blue' && (
-        <g {...common}>
-          <path d="M14 10c8-6 14 6 22 0s14 6 22 0 14 6 18 2" />
-          <path d="M14 20c8-6 14 6 22 0s14 6 22 0 14 6 18 2" />
-          <path d="M14 30c8-6 14 6 22 0s14 6 22 0 14 6 18 2" />
-        </g>
-      )}
-      {tone === 'coral' && (
-        <g {...common}>
-          <path d="M10 30l8-10 8 6 10-14 8 8 10-12" />
-          <path d="M60 4h8v8" />
-          <path d="M70 26l2 5 5 2-5 2-2 5-2-5-5-2 5-2z" fill="currentColor" stroke="none" />
-        </g>
-      )}
-    </svg>
-  );
-}
-
-function Stat({
-  icon,
-  bigIcon,
+/** Small on/off button in the header: "Taking orders", "Parcel on"… */
+function Pill({
+  on,
   label,
-  value,
-  tone,
-  meter,
+  name,
+  disabled,
+  onClick,
+  testId,
 }: {
-  icon: ReactNode;
-  bigIcon: ReactNode;
+  on: boolean;
   label: string;
-  value: string;
-  tone: keyof typeof TONES;
-  /** Optional 0..1 fill shown as a thin bar under the value. */
-  meter?: number;
+  /** Fixed name for screen readers. */
+  name: string;
+  disabled?: boolean;
+  onClick: () => void;
+  testId?: string;
 }) {
-  const c = TONES[tone];
   return (
-    <li
-      className={`relative isolate overflow-hidden rounded-3xl border border-line/60 bg-linear-to-br ${c.card} via-surface to-surface p-3 md:p-4 ${c.glow}`}
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label={name}
+      disabled={disabled}
+      onClick={onClick}
+      data-testid={testId}
+      className="flex min-h-11 items-center gap-2.5 rounded-[10px] border border-lv-line bg-surface px-3.5 text-[15px] font-semibold text-lv-ink disabled:opacity-60"
     >
-      {/* soft light blob + big faded icon: static decoration only */}
       <span
         aria-hidden
-        className="pointer-events-none absolute -left-8 -top-10 -z-10 h-24 w-24 rounded-full bg-surface/70 blur-2xl"
+        className={`h-2.5 w-2.5 rounded-full ring-[3px] ${on ? 'bg-lv-on ring-lv-mint' : 'bg-lv-late ring-danger-soft'}`}
       />
-      <span
-        aria-hidden
-        className={`pointer-events-none absolute -bottom-5 -right-4 -z-10 rotate-[-12deg] opacity-[0.12] ${c.mark}`}
-      >
-        {bigIcon}
-      </span>
-      <Doodle tone={tone} />
-      <span className="flex items-center gap-3">
-        <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-2xl ${c.icon}`}>
-          {icon}
-        </span>
-        <span className="min-w-0">
-          <span className="block truncate text-xs font-bold text-muted">{label}</span>
-          <span className="block truncate text-lg font-extrabold tabular-nums md:text-2xl">
-            {value}
-          </span>
-        </span>
-      </span>
-      {meter !== undefined && (
-        <span aria-hidden className="mt-3 block h-1.5 overflow-hidden rounded-full bg-surface-2">
-          <span
-            className={`block h-full rounded-full ${c.bar}`}
-            style={{
-              width: `${Math.round(Math.min(1, Math.max(0, meter)) * 100)}%`,
-            }}
-          />
-        </span>
-      )}
-    </li>
+      {label}
+    </button>
   );
 }
 
-/** Small one-colour bar chart of today's orders per hour (owner only). */
-function MiniHours({ hourly }: { hourly: { hour: number; orders: number }[] }) {
-  const from = Math.max(0, Math.min(...hourly.map((h) => h.hour)) - 1);
-  const to = Math.min(23, Math.max(...hourly.map((h) => h.hour)) + 1);
-  const max = Math.max(1, ...hourly.map((h) => h.orders));
-  const cols = Array.from({ length: to - from + 1 }, (_, i) => {
-    const hour = from + i;
-    return { hour, orders: hourly.find((h) => h.hour === hour)?.orders ?? 0 };
-  });
-  const label = (h: number) => `${h % 12 === 0 ? 12 : h % 12}${h < 12 ? 'a' : 'p'}`;
-  return (
-    <div>
-      <div
-        className="flex h-24 items-end gap-1"
-        role="img"
-        aria-label={cols.map((c) => `${label(c.hour)} ${c.orders}`).join(', ')}
-      >
-        {cols.map((c) => (
-          <div
-            key={c.hour}
-            className="flex h-full flex-1 items-end"
-            title={`${label(c.hour)}: ${c.orders}`}
-          >
-            <div
-              className="w-full rounded-t-[4px] bg-primary"
-              style={{
-                height: `${c.orders ? Math.max(6, (c.orders / max) * 100) : 0}%`,
-              }}
-            />
-          </div>
-        ))}
-      </div>
-      <div className="mt-1 flex justify-between text-[10px] text-muted">
-        <span>{label(from)}</span>
-        <span>{label(to)}</span>
-      </div>
-    </div>
-  );
-}
-
-const CALL_LABEL: Record<LiveCall['kind'], string> = {
-  waiter: t.callWaiter,
-  water: t.callWater,
-  clean: t.callClean,
-  cutlery: t.callCutlery,
-};
-
-function ago(iso: string, now: number): string {
-  const mins = Math.max(0, Math.floor((now - new Date(iso).getTime()) / 60000));
-  return mins < 1 ? t.callJustNow : `${mins} ${t.minutes} ${t.callAgo}`;
-}
-
-/** Guests calling staff: one card per call with "Send staff" → "Done". */
-function CallsPanel({
-  calls,
-  now,
-  onAct,
+function LaneTab({
+  on,
+  label,
+  count,
+  tone,
+  onClick,
 }: {
-  calls: LiveCall[];
-  now: number;
-  onAct: (c: LiveCall, action: 'accept' | 'done') => void;
+  on: boolean;
+  label: string;
+  count: string | number;
+  tone?: 'new' | 'late';
+  onClick: () => void;
 }) {
   return (
-    <section
-      aria-labelledby="calls-h"
-      className="mb-4 rounded-[1.75rem] border border-[#ffb21e]/60 bg-linear-to-br from-primary-soft via-surface to-surface p-3 shadow-card md:p-4"
+    <button
+      type="button"
+      role="tab"
+      aria-selected={on}
+      onClick={onClick}
+      className={`flex min-h-[62px] flex-col items-center justify-center gap-0.5 rounded-[11px] px-1 py-1.5 ${
+        on ? 'bg-lv-deep text-white' : 'bg-lv-bg text-lv-ink'
+      }`}
     >
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <span aria-hidden className="relative grid h-9 w-9 place-items-center">
-          <span className="guest-ring absolute inset-0 rounded-full bg-[#ffb21e]" />
-          <span className="relative grid h-9 w-9 place-items-center rounded-full bg-[#ffb21e] text-[#1b1b23]">
-            <IconBell size={18} />
-          </span>
-        </span>
-        <h2 id="calls-h" className="text-lg font-extrabold">
-          {t.callsTitle}
-        </h2>
-        <span className="rounded-full bg-[#1b1b23] px-2.5 py-0.5 text-xs font-extrabold text-white">
-          {calls.length}
-        </span>
-        <p className="w-full text-xs text-muted sm:ml-auto sm:w-auto">{t.callsHint}</p>
-      </div>
-      <ul className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
-        {calls.map((c) => {
-          const sent = c.status === 'accepted';
-          return (
-            <li
-              key={c.id}
-              data-testid={`call-${c.table_number}`}
-              className={`flex items-center gap-3 rounded-2xl border bg-surface p-3 shadow-sm ${
-                sent ? 'border-success/40' : 'border-[#ffb21e]'
-              }`}
-            >
-              <span
-                className={`grid h-12 w-12 shrink-0 place-items-center rounded-2xl text-lg font-extrabold ${
-                  sent ? 'bg-success-soft text-success' : 'bg-[#ffb21e] text-[#1b1b23]'
-                }`}
-              >
-                {c.table_number}
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-[15px] font-extrabold">
-                  {t.table} {c.table_number} · {CALL_LABEL[c.kind]}
-                </span>
-                {c.note && <span className="block truncate text-sm text-ink-2">“{c.note}”</span>}
-                <span className="block text-xs font-semibold text-muted">
-                  {sent ? `${t.callStaffSent} · ` : ''}
-                  {ago(c.created_at, now)}
-                </span>
-              </span>
-              {sent ? (
-                <button
-                  type="button"
-                  onClick={() => onAct(c, 'done')}
-                  aria-label={`${t.callMarkDone}: ${t.table} ${c.table_number}`}
-                  className="min-h-11 shrink-0 rounded-xl border-2 border-success px-3 text-sm font-extrabold text-success transition hover:bg-success-soft"
-                >
-                  ✓ {t.callMarkDone}
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => onAct(c, 'accept')}
-                  aria-label={`${t.callSendStaff}: ${t.table} ${c.table_number}`}
-                  className="min-h-11 shrink-0 rounded-xl bg-[#1b1b23] px-3 text-sm font-extrabold text-white shadow-md transition active:scale-95"
-                >
-                  {t.callSendStaff}
-                </button>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-    </section>
+      <span
+        className={`min-w-[1.1rem] rounded-lg px-2 py-0.5 text-center text-[19px] font-extrabold leading-tight tabular-nums ${
+          tone === 'new'
+            ? 'bg-lv-new text-[#12211b]'
+            : tone === 'late'
+              ? 'bg-lv-late text-white'
+              : ''
+        }`}
+      >
+        {count}
+      </span>
+      <span className="text-sm font-semibold">{label}</span>
+    </button>
   );
 }
 
+/** The owner's live board: tables with switches, then New → Cooking → Counter. */
 export function LivePage() {
   const { restaurant, syncNow, isOwner, staff } = useOwner();
   const canDiscount = isOwner || staff.can_discount;
@@ -514,7 +149,6 @@ export function LivePage() {
   } | null>(null);
   // Live clock so waiting timers and the red "late" state update on their own
   const [now, setNow] = useState(() => Date.now());
-  const [switchOpen, setSwitchOpen] = useState(false);
   useEffect(() => {
     const id = window.setInterval(() => setNow(Date.now()), 10_000);
     return () => window.clearInterval(id);
@@ -696,10 +330,6 @@ export function LivePage() {
         .sort((a, b) => (a.status === b.status ? 0 : a.status === 'open' ? -1 : 1)),
     [board, callLocal],
   );
-  const callingTables = useMemo(
-    () => new Set(calls.filter((c) => c.status === 'open').map((c) => c.table_id)),
-    [calls],
-  );
 
   // Ding-dong when a NEW call appears; the tab title counts open calls too.
   useEffect(() => {
@@ -767,518 +397,320 @@ export function LivePage() {
     );
   };
 
+  const toast = useToast();
+  /** Phones show one lane at a time. */
+  const [lane, setLane] = useState<Lane>('new');
+  const [tableFor, setTableFor] = useState<string | null>(null);
   const [billFor, setBillFor] = useState<string | null>(null);
-  const paidWaiting = useMemo(
-    () =>
-      new Set(
-        outbox
-          .filter((a) => a.status === 'waiting' && a.kind === 'mark_paid')
-          .map((a) => a.targetId),
-      ),
-    [outbox],
-  );
+  const { enabled: kotOn, settings: kot, change: changeKot } = useKot();
+  const canPay = isOwner || staff.can_mark_paid;
 
   const tables = board?.tables ?? [];
-  const accepting = board?.accepting_orders ?? true; // table QR orders
-  // no Parcel QR, or parcel switched off by admin: nothing to close
-  const parcelOn = !parcelFeature || parcelAccepting || !hasParcelQr;
+  const accepting = board?.accepting_orders ?? true; // whole-shop switch for table orders
   const offTables = board?.off_tables ?? [];
-  // At least one table can take orders?
-  const tablesOn =
-    accepting && (tables.length === 0 || tables.some((x) => !offTables.includes(x.id)));
-  const allOpen = accepting && offTables.length === 0 && parcelOn;
-  const allClosed = !tablesOn && !parcelOn;
-  const mostlyOpen = tablesOn && parcelOn; // only some tables off
-  const busy = tables.filter((x) => x.session).length;
-  const billsAsked = tables.filter((x) => x.session?.status === 'bill_requested').length;
-  const running = tables.reduce((sum, x) => sum + (x.session?.grand_total ?? 0), 0);
+  const isOn = (id: string) => accepting && !offTables.includes(id);
+  const { busy: switching, setTables } = useTableSwitch(accepting, load);
+  const running = tables.reduce(
+    (sum, x) => sum + billsOf(x).reduce((s, b) => s + b.grand_total, 0),
+    0,
+  );
+  const calling = new Map(
+    calls.filter((c) => c.status === 'open').map((c) => [c.table_id, c.kind] as const),
+  );
+  const billsAsked = tables.flatMap((x) =>
+    billsOf(x)
+      .filter((b) => b.status === 'bill_requested' && !waitingTargets.has(b.id))
+      .map((b) => ({ ...b, table_id: x.id, table_number: x.number })),
+  );
+  const counterBills = (board?.counter_bills ?? []).filter((b) => !waitingTargets.has(b.id));
+  const meta = new Map((board?.pending_meta ?? []).map((m) => [m.id, m]));
+  const opened = tableFor ? tables.find((x) => x.id === tableFor) : undefined;
+  const freeTables = tables
+    .filter((x) => billsOf(x).length === 0)
+    .map((x) => ({ id: x.id, number: x.number, label: x.label }));
+
+  const flipShop = async () => {
+    try {
+      await api.setAcceptingOrders(!accepting);
+      await load();
+      toast.show(accepting ? t.shopClosedToast : t.shopOpenedToast);
+    } catch (e) {
+      toast.show(friendlyError(e), 'error');
+    }
+  };
+  const flipParcel = async () => {
+    try {
+      await api.setParcelAccepting(!parcelAccepting);
+      setParcelAccepting(!parcelAccepting);
+      toast.show(parcelAccepting ? t.parcelClosedToast : t.parcelOpenedToast);
+    } catch (e) {
+      toast.show(friendlyError(e), 'error');
+    }
+  };
+  const flipTable = (tb: LiveTable) =>
+    void setTables(
+      [tb.id],
+      !isOn(tb.id),
+      `${t.table} ${tb.number} · ${isOn(tb.id) ? t.tableOffToast : t.tableOnToast}`,
+    );
+
+  /** Several actions for one press (pay together, move everyone): saved one by one, then sent. */
+  const addAll = async (actions: Pick<OutboxAction, 'kind' | 'args' | 'targetId' | 'label'>[]) => {
+    for (const a of actions) await ownerOutbox().add({ id: newId(), userId, ...a });
+    await syncNow();
+    await load();
+  };
+
+  // phone tab numbers
+  const buckets = parcelBuckets(parcelsShown);
+  const newCount = waitingCount + guestCancelled.length + calls.length;
+  const kitchen = board?.kitchen ?? [];
+  const cookCount = kitchen.length + buckets.preparing.length;
+  const anyLate = kitchen.some((k) => waitedMinutes(k.decided_at, now) >= COOK_LATE_MIN);
+  const counterCount =
+    billsAsked.length + counterBills.length + buckets.toPay.length + buckets.ready.length;
+  const onCount = tables.filter((x) => isOn(x.id)).length;
 
   return (
     <>
-      {/* ---------- hero banner ---------- */}
-      <section className="owner-hero relative mb-3 overflow-hidden rounded-[1.75rem] px-5 py-4 shadow-card md:mb-4 md:px-8 md:py-7">
-        <span
-          aria-hidden
-          className="pointer-events-none absolute -left-10 -top-14 h-40 w-40 rounded-full border-[18px] border-white/20"
-        />
-        <LiveArt />
-        <div className="relative flex flex-wrap items-end justify-between gap-4 md:pr-64 lg:pr-72">
-          <div className="max-w-xl">
-            <h1 className="text-2xl font-extrabold md:text-[2rem]">{t.liveTitle}</h1>
-            <p className="mt-1 text-sm font-medium text-[#1b1b23]/80 md:text-[15px]">
-              {t.heroLine}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {queue.length + parcelPending.length > 0 && (
-              <button
-                type="button"
-                onClick={() =>
-                  document
-                    .querySelector('[data-testid="order-inbox"]')
-                    ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-                }
-                className="inline-flex min-h-12 items-center gap-2 rounded-2xl bg-[#1b1b23] px-4 font-extrabold text-white shadow-card"
-              >
-                <span data-testid="pending-count">{queue.length + parcelPending.length}</span>{' '}
-                {t.pendingOrders}
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setSwitchOpen(true)}
-              data-testid="shop-switch"
-              className={`inline-flex min-h-12 items-center gap-2 rounded-2xl px-4 text-sm font-extrabold shadow-card ${
-                allOpen || mostlyOpen
-                  ? 'bg-white text-[#1e7a44]'
-                  : allClosed
-                    ? 'bg-[#a3251d] text-white'
-                    : 'bg-white text-[#a3251d]'
-              }`}
-            >
-              <span
-                aria-hidden
-                className={`h-2.5 w-2.5 rounded-full ${
-                  allOpen || mostlyOpen ? 'bg-[#1e7a44]' : allClosed ? 'bg-white' : 'bg-[#a3251d]'
-                }`}
-              />
-              {allOpen || mostlyOpen
-                ? t.switchButtonOpen
-                : allClosed
-                  ? t.switchButtonClosed
-                  : !tablesOn
-                    ? t.switchTablesOff
-                    : t.switchParcelOff}
-              {offTables.length > 0 && tablesOn && (
-                <span className="rounded-full bg-[#fde8e8] px-2 py-0.5 text-xs text-[#a3251d]">
-                  {offTables.length} {t.tableOffBadge}
-                </span>
-              )}
-            </button>
-            {shiftOn ? (
-              <span className="inline-flex min-h-12 items-center gap-2 rounded-2xl bg-white/90 px-4 text-sm font-extrabold text-[#1e7a44]">
-                <span aria-hidden className="h-2.5 w-2.5 animate-pulse rounded-full bg-[#1e7a44]" />
-                {t.shiftOn}
-                <button
-                  type="button"
-                  onClick={endShift}
-                  className="ml-1 rounded-lg px-1.5 py-1 text-xs font-bold text-muted underline underline-offset-2 hover:text-ink"
-                >
-                  {t.endShift}
-                </button>
+      <h1 className="sr-only">{t.liveTitle}</h1>
+      {/* ---------- top line: shop, time, money, switches ---------- */}
+      <header className="sticky top-0 z-30 border-b border-lv-line-2 bg-surface md:static">
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 px-3 pb-2.5 pt-3 md:px-6 md:pb-3">
+          <p className="min-w-0 flex-1 truncate text-xl font-extrabold tracking-tight text-lv-ink md:flex-none">
+            {restaurant.name}
+          </p>
+          <p className="hidden text-xl font-bold tabular-nums text-lv-ink md:block">{clock(now)}</p>
+          <p className="hidden gap-x-5 text-[15px] text-lv-muted md:ml-auto md:flex">
+            <span>
+              {t.liveRunning}{' '}
+              <b className="font-bold tabular-nums text-lv-ink">{formatRupees(running)}</b>
+            </span>
+            {isOwner && today && (
+              <span>
+                {t.liveToday}{' '}
+                <b className="font-bold tabular-nums text-lv-ink">
+                  {formatRupees(Math.round(today.sales))}
+                </b>
               </span>
-            ) : (
-              <button
-                type="button"
-                onClick={() => void startShift()}
-                className="inline-flex min-h-12 items-center gap-2 rounded-2xl bg-white px-5 font-extrabold text-[#1b1b23] shadow-card hover:bg-white/90"
-              >
-                <IconBell size={20} />
-                {t.startShift}
-              </button>
             )}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Pill
+              testId="shop-switch"
+              name={t.switchButtonOpen}
+              on={accepting}
+              label={accepting ? t.switchButtonOpen : t.ordersClosed}
+              disabled={!board}
+              onClick={() => void flipShop()}
+            />
+            <span className="hidden gap-2 md:flex">
+              {parcelFeature && hasParcelQr && (
+                <Pill
+                  testId="parcel-switch"
+                  name={t.laneParcel}
+                  on={parcelAccepting}
+                  label={parcelAccepting ? t.parcelSwitchOn : t.parcelSwitchOff}
+                  onClick={() => void flipParcel()}
+                />
+              )}
+              {kotOn && (
+                <Pill
+                  name={t.kotAutoShort}
+                  on={kot.auto}
+                  label={kot.auto ? t.kotAutoShort : t.autoPrintOff}
+                  onClick={() => changeKot({ auto: !kot.auto })}
+                />
+              )}
+              <Pill
+                name={t.orderSound}
+                on={shiftOn}
+                label={shiftOn ? t.soundOn : t.soundOff}
+                onClick={() => (shiftOn ? endShift() : void startShift())}
+              />
+            </span>
           </div>
         </div>
-      </section>
-
-      <ShopSwitchSheet
-        open={switchOpen}
-        accepting={accepting}
-        parcelAccepting={parcelAccepting}
-        hasParcelQr={hasParcelQr}
-        parcelFeature={parcelFeature}
-        onParcelChanged={setParcelAccepting}
-        tables={tables}
-        offTables={offTables}
-        onClose={() => setSwitchOpen(false)}
-        onChanged={load}
-      />
-
-      {(!online || loadError) && board && (
-        <p
-          role="status"
-          className="mb-3 rounded-2xl bg-warning-soft p-3 text-base font-bold text-warning"
+        {/* phones: choose the lane */}
+        <div
+          role="tablist"
+          aria-label={t.liveTitle}
+          className="grid grid-cols-4 gap-1.5 px-3 pb-3 md:hidden"
         >
-          {t.ownerOfflineNote}
-        </p>
-      )}
-
-      {cancelAlert && (
-        <CancelAlert
-          title={cancelAlert.title}
-          body={cancelAlert.body}
-          onDismiss={() => setCancelAlert(null)}
-        />
-      )}
-
-      {/* ---------- order inbox: every waiting order, oldest first ---------- */}
-      <KitchenBoard
-        guestCancelled={guestCancelled}
-        parcelCancels={parcelCancels}
-        onParcelCancelAnswer={answerParcelCancel}
-        orders={queue}
-        meta={new Map((board?.pending_meta ?? []).map((m) => [m.id, m]))}
-        cancels={cancels}
-        kitchen={board?.kitchen ?? []}
-        parcels={parcelsShown}
-        now={now}
-        soundOn={shiftOn}
-        canDecideCancel={canDiscount}
-        canPay={isOwner || staff.can_mark_paid}
-        onAccept={(o) => void decide(o, 'accept', {})}
-        onReject={(o) => openOrder(o.id, true)}
-        onDetails={(o) => openOrder(o.id)}
-        onCancelAnswer={answerCancel}
-        onStartShift={() => void startShift()}
-        onChanged={load}
-      />
-
-      {/* ---------- bills waiting at the counter ---------- */}
-      {(board?.counter_bills ?? []).length > 0 && (
-        <section
-          aria-label={t.counterTitle}
-          data-testid="counter-bills"
-          className="mb-4 rounded-[1.75rem] border border-line/70 bg-surface p-3 shadow-card md:p-5"
-        >
-          <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className="text-lg font-extrabold">
-              💳 {t.counterTitle}{' '}
-              <span className="rounded-full bg-warning-soft px-2.5 py-0.5 text-sm text-warning">
-                {board!.counter_bills!.length}
-              </span>
-            </h2>
-            <p className="text-sm text-muted">{t.counterHelp}</p>
-          </div>
-          <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-            {board!.counter_bills!.map((c) => (
-              <li key={c.id}>
-                <button
-                  type="button"
-                  onClick={() => setBillFor(c.id)}
-                  className="flex min-h-16 w-full items-center justify-between gap-3 rounded-2xl bg-surface-2 px-4 text-left hover:bg-primary-soft"
-                >
-                  <span>
-                    <span className="block font-extrabold">
-                      {t.billNo} #{c.bill_no}
-                    </span>
-                    <span className="block text-sm text-muted">
-                      {t.wasTable} {c.table_number} · {istTime(c.counter_at)}
-                    </span>
-                  </span>
-                  <span className="text-lg font-extrabold tabular-nums">
-                    {formatRupees(c.grand_total)}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {/* no Parcel QR yet: one small nudge for the owner */}
-      {isOwner && parcelFeature && !hasParcelQr && (
-        <Link
-          to="/owner/tables#parcel-qr"
-          className="mb-4 flex items-center justify-between gap-3 rounded-2xl border-2 border-dashed border-[#d9d4fb] bg-[#f7f5ff] p-3 text-[#4b3fb0]"
-        >
-          <span>
-            <span className="block font-extrabold">🛍 {t.parcelNoQrTitle}</span>
-            <span className="block text-sm text-ink-2">{t.parcelNoQrBody}</span>
-          </span>
-          <span className="shrink-0 rounded-xl bg-[#4b3fb0] px-3 py-2 text-sm font-extrabold text-white">
-            {t.parcelNoQrAction}
-          </span>
-        </Link>
-      )}
-
-      {/* ---------- guests calling staff ---------- */}
-      {calls.length > 0 && <CallsPanel calls={calls} now={now} onAct={actOnCall} />}
-
-      {/* ---------- stats ---------- */}
-      {board && (
-        <ul className="mb-4 grid grid-cols-2 gap-2.5 md:grid-cols-4 md:gap-4">
-          <Stat
-            icon={<IconBell size={20} />}
-            bigIcon={<IconBell size={84} strokeWidth={2.2} />}
-            tone="amber"
-            label={t.statWaiting}
-            value={String(queue.length)}
+          <LaneTab
+            on={lane === 'new'}
+            label={t.colNew}
+            count={newCount}
+            tone={newCount > 0 ? 'new' : undefined}
+            onClick={() => setLane('new')}
           />
-          <Stat
-            icon={<IconTable size={20} />}
-            bigIcon={<IconTable size={84} strokeWidth={2.2} />}
-            tone="green"
-            label={t.statBusy}
-            value={`${busy}/${tables.length}`}
-            meter={tables.length ? busy / tables.length : 0}
+          <LaneTab
+            on={lane === 'cook'}
+            label={t.laneCooking}
+            count={cookCount}
+            tone={anyLate ? 'late' : undefined}
+            onClick={() => setLane('cook')}
           />
-          <Stat
-            icon={<IconWallet size={20} />}
-            bigIcon={<IconWallet size={84} strokeWidth={2.2} />}
-            tone="blue"
-            label={t.statRunning}
-            value={formatRupees(running)}
+          <LaneTab
+            on={lane === 'counter'}
+            label={t.laneCounter}
+            count={counterCount}
+            onClick={() => setLane('counter')}
           />
-          {isOwner ? (
-            <Stat
-              icon={<IconChart size={20} />}
-              bigIcon={<IconChart size={84} strokeWidth={2.2} />}
-              tone="coral"
-              label={t.statToday}
-              value={today ? formatRupees(Math.round(today.sales)) : '—'}
-            />
-          ) : (
-            <Stat
-              icon={<IconWallet size={20} />}
-              bigIcon={<IconWallet size={84} strokeWidth={2.2} />}
-              tone="coral"
-              label={t.statBills}
-              value={String(billsAsked)}
+          <LaneTab
+            on={lane === 'tables'}
+            label={t.tabTables}
+            count={`${onCount}/${tables.length}`}
+            onClick={() => setLane('tables')}
+          />
+        </div>
+      </header>
+
+      {(((!online || loadError) && board) || cancelAlert) && (
+        <div className="px-3 pt-3 md:px-6">
+          {(!online || loadError) && board && (
+            <p
+              role="status"
+              className="rounded-xl bg-warning-soft p-3 text-base font-bold text-warning"
+            >
+              {t.ownerOfflineNote}
+            </p>
+          )}
+          {cancelAlert && (
+            <CancelAlert
+              title={cancelAlert.title}
+              body={cancelAlert.body}
+              onDismiss={() => setCancelAlert(null)}
             />
           )}
-        </ul>
+        </div>
       )}
 
       {!board ? (
-        loadError ? (
-          <ErrorState onRetry={() => void load()} />
-        ) : (
-          <SkeletonList rows={4} />
-        )
-      ) : board.tables.length === 0 ? (
-        <EmptyState
-          title={t.noTables}
-          action={
-            <Link to="/owner/tables" className="font-bold text-accent-text underline">
-              {t.navTables}
-            </Link>
-          }
-        />
-      ) : (
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
-          {/* ---------- tables ---------- */}
-          <section
-            aria-labelledby="tables-h"
-            className="relative overflow-hidden rounded-[1.75rem] border border-line/70 bg-surface p-3 shadow-card md:p-5"
-            style={{ backgroundImage: FLOOR, backgroundSize: '180px 180px' }}
-          >
-            <span
-              aria-hidden
-              className="pointer-events-none absolute -right-16 -top-20 h-48 w-48 rounded-full bg-primary-soft blur-2xl"
-            />
-            <div className="relative mb-3 flex flex-wrap items-center justify-between gap-2">
-              <h2 id="tables-h" className="text-lg font-extrabold md:text-xl">
-                {t.navTables}
-              </h2>
-              <ul aria-label={t.tableLegend} className="flex flex-wrap gap-x-3 gap-y-1">
-                {(['free', 'pending', 'active', 'bill', 'closed'] as const).map((k) => (
-                  <li key={k} className="flex items-center gap-1.5 text-xs font-bold text-muted">
-                    <TableTop look={STATE_STYLE[k]} className="h-4 w-4" />
-                    {STATE_STYLE[k].label}
-                  </li>
-                ))}
-              </ul>
-            </div>
-            <ul
-              className="relative grid grid-cols-3 gap-2 sm:grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] md:gap-3"
-              aria-label={t.navTables}
-            >
-              {board.tables.map((tbl) => {
-                const st = tableState(tbl, board.strict_mode);
-                const style = STATE_STYLE[st];
-                const firstPending = queue.find((o) => o.table_number === tbl.number);
-                const syncing = waitingTargets.has(tbl.id);
-                const calling = callingTables.has(tbl.id);
-                const switchedOff = offTables.includes(tbl.id);
-                const head = (
-                  <span className="relative flex w-full flex-wrap items-start justify-between gap-1">
-                    {calling && (
-                      <span
-                        className="absolute -right-1 -top-1 z-10 inline-flex items-center gap-1 rounded-full bg-[#1b1b23] py-0.5 pl-0.5 pr-2 text-[10px] font-extrabold text-white shadow-md"
-                        data-testid={`calling-${tbl.number}`}
-                      >
-                        <span className="relative grid h-4 w-4 place-items-center">
-                          <span
-                            aria-hidden
-                            className="guest-ring absolute inset-0 rounded-full bg-[#ffb21e]"
-                          />
-                          <span
-                            aria-hidden
-                            className="relative h-2 w-2 rounded-full bg-[#ffb21e]"
-                          />
-                        </span>
-                        {t.callingBadge}
-                      </span>
-                    )}
-                    <span
-                      className={`grid h-11 w-11 shrink-0 place-items-center rounded-2xl text-lg font-extrabold ${style.num}`}
-                    >
-                      {tbl.number}
-                    </span>
-                    <span
-                      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase leading-tight tracking-wide ${style.chip}`}
-                    >
-                      <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${style.dot}`} />
-                      {style.label}
-                    </span>
-                    {switchedOff && (
-                      <span className="rounded-full bg-[#fde8e8] px-2 py-0.5 text-[10px] font-extrabold uppercase text-[#a3251d]">
-                        {t.tableOffBadge}
-                      </span>
-                    )}
-                  </span>
-                );
-                return (
-                  <li key={tbl.id}>
-                    {tbl.session ? (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          firstPending ? openOrder(firstPending.id) : setBillFor(tbl.session!.id)
-                        }
-                        aria-label={`${t.table} ${tbl.number}: ${firstPending ? t.newOrder : t.viewBill}`}
-                        className={`relative isolate flex min-h-[10rem] w-full flex-col justify-between gap-1.5 overflow-hidden rounded-3xl p-2.5 text-left shadow-card transition-[box-shadow,translate] hover:-translate-y-0.5 hover:shadow-lg md:p-3 ${style.box}`}
-                        data-testid={`table-${tbl.number}`}
-                        data-state={st}
-                      >
-                        {head}
-                        <TableTop
-                          look={style}
-                          className={`mx-auto h-11 w-11 md:h-14 md:w-14 ${st === 'pending' ? 'animate-[pulse_2s_ease-in-out_infinite]' : ''}`}
-                        />
-                        {paidWaiting.has(tbl.session.id) ? (
-                          <span className="text-xs font-bold text-warning">
-                            {t.paidWaitingSync}
-                          </span>
-                        ) : (
-                          <span className="text-center text-lg font-extrabold tabular-nums">
-                            {formatRupees(tbl.session.grand_total)}
-                          </span>
-                        )}
-                      </button>
-                    ) : (
-                      <div
-                        className={`relative isolate flex min-h-[10rem] flex-col justify-between gap-1.5 overflow-hidden rounded-3xl p-2.5 shadow-card md:p-3 ${style.box}`}
-                        data-testid={`table-${tbl.number}`}
-                        data-state={st}
-                      >
-                        {head}
-                        <TableTop
-                          look={style}
-                          className={`mx-auto h-11 w-11 md:h-14 md:w-14 ${st === 'pending' ? 'animate-[pulse_2s_ease-in-out_infinite]' : ''}`}
-                        />
-                        {tbl.label && (
-                          <span className="truncate text-center text-xs text-muted">
-                            {tbl.label}
-                          </span>
-                        )}
-                        {st === 'closed' && accepting && !switchedOff && (
-                          <button
-                            type="button"
-                            disabled={syncing}
-                            onClick={() =>
-                              void enqueue(
-                                'set_table_open',
-                                { p_table_id: tbl.id, p_open: true },
-                                tbl.id,
-                                `${t.openTable} · ${t.table} ${tbl.number}`,
-                              )
-                            }
-                            className="min-h-10 whitespace-nowrap rounded-xl bg-primary px-1.5 text-xs font-extrabold text-on-primary shadow-[0_6px_14px_-8px_rgb(255_178_30/0.9)] disabled:opacity-60"
-                          >
-                            {syncing ? t.waitingToSync : t.openTable}
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-
-          {/* ---------- right column: waiting orders + today ---------- */}
-          <aside className="flex flex-col gap-4">
-            <Card className="p-4">
-              <h2 className="mb-2 text-base font-extrabold">{t.waitingPanel}</h2>
-              {queue.length === 0 ? (
-                <p className="py-3 text-sm text-muted">{t.noWaiting}</p>
-              ) : (
-                <ul className="flex flex-col gap-1">
-                  {queue.slice(0, 6).map((o) => {
-                    const mins = Math.max(
-                      0,
-                      Math.floor((now - new Date(o.placed_at).getTime()) / 60000),
-                    );
-                    const total = o.items.reduce((sum, i) => sum + i.line_total, 0);
-                    const qty = o.items.reduce((sum, i) => sum + i.qty, 0);
-                    return (
-                      <li key={o.id}>
-                        <button
-                          type="button"
-                          onClick={() => openOrder(o.id)}
-                          className="flex min-h-14 w-full items-center gap-3 rounded-2xl px-2 py-2 text-left hover:bg-surface-2"
-                        >
-                          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-primary-soft text-base font-extrabold text-accent-text">
-                            {o.table_number}
-                          </span>
-                          <span className="min-w-0 flex-1">
-                            <span className="block truncate text-[15px] font-bold">
-                              {o.items.map((i) => i.name).join(', ')}
-                            </span>
-                            <span className="block text-xs text-muted">
-                              {t.round} {o.round_no} · {qty} {t.itemsShort} · {mins} {t.minutes}
-                            </span>
-                          </span>
-                          <span className="text-sm font-extrabold tabular-nums">
-                            {formatRupees(total)}
-                          </span>
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </Card>
-
-            {isOwner && today && today.hourly.length > 0 && (
-              <Card className="p-4">
-                <div className="mb-3 flex items-center justify-between">
-                  <h2 className="text-base font-extrabold">{t.todayHourly}</h2>
-                  <Link to="/owner/analytics" className="text-sm font-bold text-accent-text">
-                    {t.viewAll} ›
-                  </Link>
-                </div>
-                <MiniHours hourly={today.hourly} />
-              </Card>
-            )}
-          </aside>
+        <div className="p-3 md:px-6">
+          {loadError ? <ErrorState onRetry={() => void load()} /> : <SkeletonList rows={4} />}
         </div>
+      ) : (
+        <>
+          {tables.length === 0 ? (
+            <div className={`p-3 md:block md:px-6 ${lane === 'tables' ? '' : 'hidden'}`}>
+              <EmptyState
+                title={t.noTables}
+                action={
+                  <Link to="/owner/tables" className="font-bold text-accent-text underline">
+                    {t.navTables}
+                  </Link>
+                }
+              />
+            </div>
+          ) : (
+            <TablesBar
+              className={lane === 'tables' ? 'flex' : 'hidden md:flex'}
+              tables={tables}
+              offTables={offTables}
+              accepting={accepting}
+              strict={board.strict_mode}
+              calling={calling}
+              waiting={waitingTargets}
+              onOpen={(tb) => setTableFor(tb.id)}
+              onSeat={(tb) =>
+                void enqueue(
+                  'set_table_open',
+                  { p_table_id: tb.id, p_open: true },
+                  tb.id,
+                  `${t.openTable} · ${t.table} ${tb.number}`,
+                )
+              }
+              onChanged={load}
+            />
+          )}
+          <KitchenBoard
+            lane={lane}
+            guestCancelled={guestCancelled}
+            parcelCancels={parcelCancels}
+            onParcelCancelAnswer={answerParcelCancel}
+            orders={queue}
+            meta={meta}
+            cancels={cancels}
+            calls={calls}
+            kitchen={kitchen}
+            parcels={parcelsShown}
+            billsAsked={billsAsked}
+            counterBills={counterBills}
+            now={now}
+            soundOn={shiftOn}
+            canDecideCancel={canDiscount}
+            canPay={canPay}
+            onAccept={(o) => void decide(o, 'accept', {})}
+            onReject={(o) => openOrder(o.id, true)}
+            onDetails={(o) => openOrder(o.id)}
+            onCancelAnswer={answerCancel}
+            onCall={actOnCall}
+            onBill={setBillFor}
+            onStartShift={() => void startShift()}
+            onChanged={load}
+            counterNote={
+              /* no Parcel QR yet: one small nudge for the owner */
+              isOwner && parcelFeature && !hasParcelQr ? (
+                <Link
+                  to="/owner/tables#parcel-qr"
+                  className="rounded-xl border border-dashed border-lv-line p-3.5 text-[15px] text-lv-muted"
+                >
+                  <b className="block text-base text-lv-ink">{t.parcelNoQrTitle}</b>
+                  {t.parcelNoQrBody}
+                  <span className="mt-1.5 block font-bold text-lv-ink underline underline-offset-4">
+                    {t.parcelNoQrAction}
+                  </span>
+                </Link>
+              ) : null
+            }
+          />
+        </>
       )}
 
-      <div className="mt-4 grid grid-cols-2 gap-2 md:hidden">
-        <Link
-          className="inline-flex min-h-12 items-center justify-center rounded-2xl bg-surface font-bold shadow-card"
-          to="/owner/history"
-        >
-          {t.navHistory}
-        </Link>
-        <Link
-          className="inline-flex min-h-12 items-center justify-center rounded-2xl bg-surface font-bold shadow-card"
-          to="/owner/analytics"
-        >
-          {t.navAnalytics}
-        </Link>
-      </div>
+      {opened && !current && !billFor && (
+        <TableSheet
+          key={opened.id}
+          table={opened}
+          on={isOn(opened.id)}
+          switching={switching !== null}
+          orders={queue.filter((o) => o.table_number === opened.number)}
+          newPhone={(id) => meta.get(id)?.new_phone ?? false}
+          freeTables={freeTables}
+          canPay={canPay}
+          now={now}
+          onFlip={() => flipTable(opened)}
+          onAccept={(o) => void decide(o, 'accept', {})}
+          onReject={(o) => openOrder(o.id, true)}
+          onDetails={(o) => openOrder(o.id)}
+          onPayAll={(list) =>
+            addAll(
+              list.map((b) => ({
+                kind: 'mark_paid' as const,
+                args: { p_session_id: b.id, p_payments: b.payments },
+                targetId: b.id,
+                label: `${t.paymentDone} · ${t.table} ${opened.number}`,
+              })),
+            )
+          }
+          onMoveAll={async (ids, to) => {
+            setTableFor(null);
+            await addAll(
+              ids.map((id) => ({
+                kind: 'move_table' as const,
+                args: { p_session_id: id, p_to_table_id: to.id },
+                targetId: id,
+                label: `${t.moveTable} → ${t.table} ${to.number}`,
+              })),
+            );
+          }}
+          onPaidBill={setBillFor}
+          onClose={() => setTableFor(null)}
+        />
+      )}
 
       {billFor && (
-        <BillSheet
-          sessionId={billFor}
-          onClose={() => setBillFor(null)}
-          freeTables={tables
-            .filter((x) => !x.session)
-            .map((x) => ({ id: x.id, number: x.number, label: x.label }))}
-        />
+        <BillSheet sessionId={billFor} onClose={() => setBillFor(null)} freeTables={freeTables} />
       )}
 
       {current && (

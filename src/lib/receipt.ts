@@ -6,6 +6,7 @@
  * GST registered shops get a TAX INVOICE (GSTIN, CGST + SGST, GST summary);
  * others get a plain BILL that says no GST is charged.
  */
+import { billOwner } from './cancel';
 import type { Bill } from './customer';
 import { gstState, halfRate, RESTAURANT_SAC, rupeesInWords, splitGst } from './gst';
 import type { InvoiceInfo } from './gst';
@@ -204,6 +205,7 @@ export function receiptData(bill: Bill, r: ReceiptRestaurant): ReceiptData {
   }));
   const lines = groups.flatMap((g) => g.lines);
 
+  const who = billOwner(bill);
   const c = common(bill.invoice, r, bill.tax_total);
   const taxable = (cents(bill.subtotal) - cents(bill.discount_total)) / 100;
   const totals: ReceiptRow[] = [
@@ -248,6 +250,8 @@ export function receiptData(bill: Bill, r: ReceiptRestaurant): ReceiptData {
           : t.receiptDineInType,
       },
       c.placeOrPay,
+      ...(who.name ? [{ label: t.receiptGuest, value: who.name }] : []),
+      ...(who.tokens.length ? [{ label: t.receiptToken, value: who.tokens.join(', ') }] : []),
     ],
     token: null,
     groups,

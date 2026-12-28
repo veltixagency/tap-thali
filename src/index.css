@@ -44,7 +44,8 @@
   --info-soft: #e5f0fc;
   --focus: #1c64b5;
   --shadow: 0 2px 6px rgb(24 28 46 / 0.04), 0 8px 24px rgb(24 28 46 / 0.06);
-  color-scheme: light;
+  /* "only": the browser may not force its own dark colours on the guest pages */
+  color-scheme: only light;
 }
 
 /* Owner app dark mode (toggled in Settings) — the kit's navy screens. */
@@ -115,6 +116,44 @@
   --coral-soft: #feeceb;
   --shadow: 0 1px 2px rgb(27 27 35 / 0.03), 0 10px 30px rgb(27 27 35 / 0.06);
 }
+/* Live board + owner menu bar: deep green and saffron. One colour = one meaning:
+   saffron = new order, mint = on time, soft saffron = getting slow, red = late,
+   blue = bill / payment, deep green = calls and main buttons. */
+.theme-owner {
+  --lv-bg: #eef5f1;
+  --lv-ink: #12211b;
+  --lv-muted: #4f6158;
+  --lv-line: #c7d8cf;
+  --lv-line-2: #dbe7e1;
+  --lv-deep: #0d3d2e;
+  --lv-deep-muted: #d6ebe2;
+  --lv-deep-line: #5f9a85;
+  --lv-mint: #cfe8db;
+  --lv-off: #f0f4f2;
+  --lv-new: #ffb21e;
+  --lv-slow: #ffd06b;
+  --lv-late: #c93526;
+  --lv-late-ink: #b52d20;
+  --lv-bill: #2458a8;
+  --lv-bill-ink: #2458a8;
+  --lv-on: #12834e;
+  --lv-note: #fff0c9;
+}
+.theme-owner.dark {
+  --lv-bg: #0f1613;
+  --lv-ink: #eef5f1;
+  --lv-muted: #a9bdb3;
+  --lv-line: #3a4d43;
+  --lv-line-2: #28372f;
+  --lv-deep: #14573f;
+  --lv-deep-line: #6fb39a;
+  --lv-mint: #23483a;
+  --lv-off: #1a2420;
+  --lv-late-ink: #ff9a8f;
+  --lv-bill-ink: #9cc2f7;
+  --lv-on: #1c9a5e;
+  --lv-note: #3b3112;
+}
 .theme-owner.dark {
   --bg: #131318;
   --surface: #1d1d24;
@@ -140,6 +179,24 @@
 }
 
 @theme inline {
+  --color-lv-bg: var(--lv-bg);
+  --color-lv-ink: var(--lv-ink);
+  --color-lv-muted: var(--lv-muted);
+  --color-lv-line: var(--lv-line);
+  --color-lv-line-2: var(--lv-line-2);
+  --color-lv-deep: var(--lv-deep);
+  --color-lv-deep-muted: var(--lv-deep-muted);
+  --color-lv-deep-line: var(--lv-deep-line);
+  --color-lv-mint: var(--lv-mint);
+  --color-lv-off: var(--lv-off);
+  --color-lv-new: var(--lv-new);
+  --color-lv-slow: var(--lv-slow);
+  --color-lv-late: var(--lv-late);
+  --color-lv-late-ink: var(--lv-late-ink);
+  --color-lv-bill: var(--lv-bill);
+  --color-lv-bill-ink: var(--lv-bill-ink);
+  --color-lv-on: var(--lv-on);
+  --color-lv-note: var(--lv-note);
   --color-coral: var(--coral, #f25c54);
   --color-coral-soft: var(--coral-soft, #feeceb);
   --color-bg: var(--bg);
@@ -291,27 +348,67 @@ body {
 
 /* ---------- order inbox: glow until someone acts, red when late ---------- */
 @keyframes inbox-glow {
-  0%, 100% { box-shadow: 0 0 0 0 rgb(255 178 30 / 0.45), 0 6px 18px -8px rgb(27 27 35 / 0.18); }
-  50% { box-shadow: 0 0 0 7px rgb(255 178 30 / 0), 0 6px 18px -8px rgb(27 27 35 / 0.18); }
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 0 rgb(255 178 30 / 0.45),
+      0 6px 18px -8px rgb(27 27 35 / 0.18);
+  }
+  50% {
+    box-shadow:
+      0 0 0 7px rgb(255 178 30 / 0),
+      0 6px 18px -8px rgb(27 27 35 / 0.18);
+  }
 }
 @keyframes inbox-alarm {
-  0%, 100% { box-shadow: 0 0 0 0 rgb(220 38 38 / 0.5); }
-  50% { box-shadow: 0 0 0 8px rgb(220 38 38 / 0); }
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgb(220 38 38 / 0.5);
+  }
+  50% {
+    box-shadow: 0 0 0 8px rgb(220 38 38 / 0);
+  }
 }
-.inbox-new { animation: inbox-glow 1.8s ease-in-out infinite; }
-.inbox-late { animation: inbox-alarm 1.1s ease-in-out infinite; }
+.inbox-new {
+  animation: inbox-glow 1.8s ease-in-out infinite;
+}
+.inbox-late {
+  animation: inbox-alarm 1.1s ease-in-out infinite;
+}
 @media (prefers-reduced-motion: reduce) {
-  .inbox-new, .inbox-late { animation: none; }
+  .inbox-new,
+  .inbox-late {
+    animation: none;
+  }
 }
 
 /* horizontal pill rows (settings menu on phones) */
-.no-scrollbar { scrollbar-width: none; }
-.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
 
 /* parcel cards glow purple until someone acts */
 @keyframes parcel-glow {
-  0%, 100% { box-shadow: 0 0 0 0 rgb(109 74 255 / 0.4), 0 6px 18px -8px rgb(27 27 35 / 0.18); }
-  50% { box-shadow: 0 0 0 7px rgb(109 74 255 / 0), 0 6px 18px -8px rgb(27 27 35 / 0.18); }
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 0 rgb(109 74 255 / 0.4),
+      0 6px 18px -8px rgb(27 27 35 / 0.18);
+  }
+  50% {
+    box-shadow:
+      0 0 0 7px rgb(109 74 255 / 0),
+      0 6px 18px -8px rgb(27 27 35 / 0.18);
+  }
 }
-.parcel-new { animation: parcel-glow 1.8s ease-in-out infinite; }
-@media (prefers-reduced-motion: reduce) { .parcel-new { animation: none; } }
+.parcel-new {
+  animation: parcel-glow 1.8s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .parcel-new {
+    animation: none;
+  }
+}

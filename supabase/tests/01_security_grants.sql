@@ -136,13 +136,11 @@ reset role;
 
 -- ---------- history protection (even for the database owner) ----------
 select throws_ok($$ delete from public.audit_log $$, 'P0001', 'DELETE_NOT_ALLOWED', 'audit log rows cannot be deleted');
-select throws_ok($$ insert into public.table_sessions (restaurant_id, table_id, bill_no)
-                    select restaurant_id, id, 900 + number from public.tables
-                     where restaurant_id = '10000000-0000-4000-a000-000000000001' and number = 1
-                    union all
-                    select restaurant_id, id, 950 + number from public.tables
-                     where restaurant_id = '10000000-0000-4000-a000-000000000001' and number = 1 $$,
-                 '23505', null, 'database refuses two open sessions on one table');
+select throws_ok($$ insert into public.table_sessions (restaurant_id, table_id, bill_no, device_user_id)
+                    select t.restaurant_id, t.id, n, '00000000-0000-4000-a000-00000000aaaa'::uuid
+                      from public.tables t, (values (901), (951)) v(n)
+                     where t.restaurant_id = '10000000-0000-4000-a000-000000000001' and t.number = 1 $$,
+                 '23505', null, 'database refuses two running bills for one phone on one table');
 
 select * from finish();
 rollback;

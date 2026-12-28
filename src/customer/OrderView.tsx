@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { CancelSheet } from './CancelSheet';
 import { GstLines } from './GstLines';
 import { upiLink } from '../lib/billing';
-import { reasonText, tableToken, type CancelReason } from '../lib/cancel';
+import { billOwner, reasonText, tableToken, type CancelReason } from '../lib/cancel';
 import type { CartLine } from '../lib/cart';
 import type { Bill, BillRound } from '../lib/customer';
 import { formatRupees } from '../lib/format';
@@ -71,6 +71,24 @@ export function BillTotals({ bill }: { bill: Bill }) {
       <div className="my-1.5 border-t-2 border-dashed border-line" />
       <Row label={t.grandTotal} value={formatRupees(bill.grand_total)} strong />
     </div>
+  );
+}
+
+/** Whose bill this is: name, table and token(s), as on the receipt. */
+function BillOwner({ bill }: { bill: Bill }) {
+  const { name, tokens } = billOwner(bill);
+  if (!name && tokens.length === 0) return null;
+  return (
+    <p
+      data-testid="bill-owner"
+      className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-2xl bg-surface-2 px-3.5 py-2.5 text-[17px] font-extrabold"
+    >
+      {name && <span className="min-w-0 break-words">{name}</span>}
+      <span>
+        {t.table} {bill.table_number}
+      </span>
+      {tokens.length > 0 && <span>{tokens.join(', ')}</span>}
+    </p>
   );
 }
 
@@ -317,6 +335,7 @@ export function OrderView({
   restaurant,
   queued,
   onAddMore,
+  onOrderAgain,
   onOrderMore,
   unlocking = false,
   movedToTable = null,
@@ -344,6 +363,8 @@ export function OrderView({
   restaurant: ReceiptRestaurant;
   queued: CartLine[] | null;
   onAddMore: () => void;
+  /** Only after the page was opened again on a paid bill: starts a new bill. */
+  onOrderAgain?: () => void;
   /** Bill was asked: unlock it so the group can add items. */
   onOrderMore?: () => void;
   unlocking?: boolean;
@@ -370,7 +391,7 @@ export function OrderView({
 
   if (bill && closed) {
     return (
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-3 pb-6">
         <div
           role="status"
           className={`guest-up relative flex flex-col items-center gap-1 overflow-hidden rounded-[1.75rem] p-6 text-center ${bill.status === 'paid' ? 'bg-linear-to-b from-success-soft to-surface' : 'bg-surface-2'}`}
@@ -433,17 +454,38 @@ export function OrderView({
           <p className="mb-2 font-extrabold">
             {t.billNo} #{bill.bill_no} · {t.table} {bill.table_number}
           </p>
+          <BillOwner bill={bill} />
           <BillTotals bill={bill} />
         </div>
         <Rounds rounds={rounds.filter((r) => r.status === 'accepted')} />
-        {/* No "Order again" here: a paid guest must not start ordering into the next
-            guests' bill by mistake. If they want more, staff takes it. */}
-        {onCallStaff && (
-          <div className="guest-up flex flex-col items-center gap-2 rounded-3xl bg-surface-2 p-4 text-center">
-            <p className="text-[15px] font-semibold text-ink-2">{t.paidWantMore}</p>
-            <Button variant="secondary" onClick={onCallStaff}>
-              {t.callStaff}
-            </Button>
+        {/* Right after paying: only "Call waiter". "Order again" (a new bill, a new token)
+            comes when the guest opens or refreshes the page later. */}
+        {(onCallStaff || onOrderAgain) && (
+          <div className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+            <div className="mx-auto flex w-full max-w-md gap-2.5" data-testid="paid-bar">
+              {onCallStaff && (
+                <button
+                  type="button"
+                  onClick={onCallStaff}
+                  className={`min-h-14 flex-1 rounded-2xl text-base font-extrabold ${
+                    onOrderAgain
+                      ? 'border border-line bg-surface text-ink'
+                      : 'bg-[#1b1b23] text-white'
+                  }`}
+                >
+                  {t.callStaff}
+                </button>
+              )}
+              {onOrderAgain && (
+                <button
+                  type="button"
+                  onClick={onOrderAgain}
+                  className="min-h-14 flex-1 rounded-2xl bg-[#ffb21e] text-base font-extrabold text-[#1b1b23]"
+                >
+                  {t.thanksOrderAgain}
+                </button>
+              )}
+            </div>
           </div>
         )}
       </div>
@@ -522,6 +564,10 @@ export function OrderView({
                 <p className="text-xs font-extrabold uppercase tracking-widest text-[#ffb27a]">
                   {t.tokenYours}
                 </p>
+                <p className="break-words text-lg font-extrabold leading-snug">
+                  {latestMine.customer_name ? `${latestMine.customer_name}, ` : ''}
+                  {t.table} {bill?.table_number}
+                </p>
                 <p className="text-sm text-white/80">{t.tokenTellWaiter}</p>
               </div>
               <span className="text-4xl font-extrabold leading-none tracking-wide">{myToken}</span>
@@ -570,6 +616,7 @@ export function OrderView({
           <h2 className="mb-2 mt-1 font-extrabold">
             {t.yourBill} · {t.billNo} #{bill.bill_no}
           </h2>
+          <BillOwner bill={bill} />
           <BillTotals bill={bill} />
           {bill.status === 'bill_requested' || bill.status === 'at_counter' ? (
             <div className="mt-3 flex flex-col gap-2">

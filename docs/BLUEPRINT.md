@@ -82,7 +82,7 @@ States: **Free → Order pending → Active → Bill requested → Paid + closed
 | Paid + closed | Free | Automatic reset |
 | Kisi bhi state se | Free | Owner "Close as unpaid" |
 
-Ek table pe ek time pe sirf ek open session.
+Har phone ka apna session: ek table pe 4 phone = 4 open sessions = 4 bills (Dec 2026 se, migration 032).
 
 ## Fake order aur fraud protection
 
@@ -103,7 +103,7 @@ Bina staff ke check ke koi system 100% fake order nahi rok sakta. Isliye 6 layer
 
 ## Billing, add-ons, discount aur payment
 
-Ek table session = ek bill. Saare accepted rounds us bill me judte hain.
+Ek phone ka session = ek bill. Us phone ke saare accepted rounds us bill me judte hain; dost ka phone alag bill hai. Payment ke baad naya order = naya bill.
 
 ### Add-ons
 
@@ -147,7 +147,7 @@ Har business table me `restaurant_id` (multi-restaurant ready).
 | `menu_items` | id, restaurant_id, category_id, name, description, price, cost_price, image_url, is_veg, is_available, sort_order, deleted_at | |
 | `modifier_groups` | id, restaurant_id, item_id, name, min_select, max_select | |
 | `modifier_options` | id, restaurant_id, group_id, name, price, is_available | |
-| `table_sessions` | id, restaurant_id, table_id, status, opened_by, opened_at, closed_at, subtotal, discount_total, tax_total, grand_total, bill_no | Partial unique index: one open session per table |
+| `table_sessions` | id, restaurant_id, table_id, status, opened_by, opened_at, closed_at, subtotal, discount_total, tax_total, grand_total, bill_no | Partial unique index: one open session per phone at a table |
 | `session_devices` | session_id, device_user_id, first_seen, geo_status, is_blocked | Anonymous phone |
 | `orders` (rounds) | id, restaurant_id, session_id, round_no, status, device_user_id, idempotency_key (unique), note, customer_name, placed_at, decided_at, decided_by, reject_reason, expires_at | |
 | `order_items` | id, order_id, menu_item_id, name_snapshot, unit_price_snapshot, qty, modifiers_snapshot (json), line_total, status (active / not_served / cancelled) | |
@@ -262,6 +262,17 @@ Added Dec 2026 (owner of the repo agreed). Admin switch `kot`: Basic off, Standa
 - The browser cannot see if paper came out: the app only says "Sent to printer".
 - Orders older than 2 hours are not printed by themselves.
 - Silent print on Windows: start Chrome with `--kiosk-printing` (prints on the default printer).
+
+## Own bill per guest, live menu, new Live page
+
+Added Dec 2026 (migration `20261229000032_own_bill_live_menu.sql`).
+
+- Name is required for every table order. Every accepted order has its own token; name, table and token(s) are on the token card, bill and receipt.
+- `owner_table_bills(table)` gives all running and recently paid bills of a table. "Pay bills together" marks each bill paid on its own, so every guest keeps their own receipt.
+- Right after payment the guest sees only "Call waiter"; after a page refresh "Order again" shows too.
+- Live menu: any change to dishes, prices, categories, options, tables or shop switches raises `menu_version` and sends a ping on `menu:<restaurant_id>`. Open guest pages load the menu again. Without the ping, a 15 second check during an order does it.
+- Guest pages are light only (`color-scheme: only light`).
+- Live page colours: saffron = new, mint = on time, light saffron = 10 min, red = late (new 3 min, cooking 15 min), blue = bill, deep green = calls and main buttons.
 
 ## Multi-restaurant plan aur honest limits
 

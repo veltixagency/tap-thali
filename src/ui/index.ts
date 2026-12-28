@@ -12,6 +12,6 @@ export {
 } from './Feedback';
 export { Modal, ConfirmDialog } from './Modal';
 export { ToastProvider, useToast } from './Toast';
-export { Card, PageHeader, TabBar, type TabItem, type TabAction } from './Layout';
+export { Card, PageHeader } from './Layout';
 export { VegMark } from './VegMark';
 export * from './Icons';

@@ -127,6 +127,7 @@ test.describe('menu', () => {
   }) => {
     await setup(page, { ready: true });
     await loginOwner(page);
+    await go(page, 'Menu');
     await page.getByRole('button', { name: 'Add item' }).first().click();
     const editor = page.getByRole('dialog', { name: 'Add item' });
     await editor.getByLabel('Item name').fill('Gulab Jamun');

@@ -32,20 +32,32 @@ export interface PendingOrder {
   device_orders_today: number;
   items: PendingItem[];
 }
+/** One guest's running bill at a table. */
+export interface LiveBill {
+  id: string;
+  status: 'open' | 'bill_requested';
+  bill_no: number;
+  grand_total: number;
+  opened_at: string;
+  pending_count: number;
+  accepted_count: number;
+  customer_name?: string | null;
+  /** Tokens of the accepted orders on this bill, oldest first. */
+  tokens?: number[];
+}
 export interface LiveTable {
   id: string;
   number: number;
   label: string | null;
   is_open: boolean;
-  session: {
-    id: string;
-    status: 'open' | 'bill_requested';
-    bill_no: number;
-    grand_total: number;
-    opened_at: string;
-    pending_count: number;
-    accepted_count: number;
-  } | null;
+  /** One bill of the table (kept for a board saved by an older version). Use billsOf(). */
+  session: LiveBill | null;
+  /** Every running bill: each guest's phone has its own. */
+  sessions?: LiveBill[];
+}
+/** All running bills of a table. */
+export function billsOf(t: LiveTable): LiveBill[] {
+  return t.sessions ?? (t.session ? [t.session] : []);
 }
 export interface LiveCall {
   id: string;
@@ -154,6 +166,8 @@ export interface CounterBill {
   table_number: number;
   table_label: string | null;
   counter_at: string;
+  customer_name?: string | null;
+  tokens?: number[];
 }
 
 export interface CancelRequest {
@@ -171,6 +185,9 @@ export interface CancelRequest {
 
 /** Minutes after which a waiting order turns red in the inbox. */
 export const LATE_AFTER_MIN = 3;
+/** Cooking cards: yellow after this many minutes, red after the second number. */
+export const COOK_SLOW_MIN = 10;
+export const COOK_LATE_MIN = 15;
 /** While anything waits, the beep repeats this often. */
 export const REPEAT_BEEP_MS = 30_000;
 
@@ -197,10 +214,12 @@ export function isLate(placedAt: string, now: number): boolean {
 
 export type TableState = 'closed' | 'free' | 'pending' | 'active' | 'bill';
 
+/** What matters most at this table: an order to accept, then a bill to take, then eating. */
 export function tableState(t: LiveTable, strict: boolean): TableState {
-  if (t.session?.status === 'bill_requested') return 'bill';
-  if (t.session && t.session.pending_count > 0) return 'pending';
-  if (t.session) return 'active';
+  const bills = billsOf(t);
+  if (bills.some((b) => b.pending_count > 0)) return 'pending';
+  if (bills.some((b) => b.status === 'bill_requested')) return 'bill';
+  if (bills.length > 0) return 'active';
   return strict && !t.is_open ? 'closed' : 'free';
 }
 

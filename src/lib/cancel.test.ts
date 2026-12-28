@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { CANCEL_REASONS, reasonLabel, reasonReady, reasonText, tableToken } from './cancel';
+import {
+  billOwner,
+  CANCEL_REASONS,
+  reasonLabel,
+  reasonReady,
+  reasonText,
+  tableToken,
+} from './cancel';
 
 describe('cancel reasons', () => {
   it('has the five reasons the database accepts', () => {
@@ -32,5 +39,30 @@ describe('table token', () => {
     expect(tableToken(3)).toBe('G-3');
     expect(tableToken(null)).toBeNull();
     expect(tableToken(0)).toBeNull();
+  });
+});
+
+describe('whose bill it is', () => {
+  const round = (status: string, customer_name: string | null, token_no: number | null) => ({
+    status,
+    customer_name,
+    token_no,
+  });
+  it('latest name, and the token of every accepted order', () => {
+    expect(
+      billOwner({
+        rounds: [
+          round('accepted', 'Riya', 12),
+          round('rejected', 'X', null),
+          round('accepted', 'Riya S', 19),
+        ],
+      }),
+    ).toEqual({ name: 'Riya S', tokens: ['G-12', 'G-19'] });
+  });
+  it('old bills without name or token stay empty', () => {
+    expect(billOwner({ rounds: [round('accepted', null, null)] })).toEqual({
+      name: null,
+      tokens: [],
+    });
   });
 });

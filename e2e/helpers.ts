@@ -33,7 +33,15 @@ export async function loginOwner(page: Page) {
   await expect(page.getByRole('heading', { name: 'Live tables' })).toBeVisible();
 }
 
-/** Navigation works the same on phone (bottom bar) and desktop (side bar). */
-export async function go(page: Page, name: 'Live' | 'Menu' | 'Tables' | 'Settings') {
-  await page.getByRole('navigation', { name: 'Owner menu' }).getByRole('link', { name }).click();
+/** Navigation: a bar at the bottom. On phones the last pages sit behind "More". */
+export async function go(
+  page: Page,
+  name: 'Live' | 'Menu' | 'Tables' | 'History' | 'Analytics' | 'Settings',
+) {
+  const nav = page.getByRole('navigation', { name: 'Owner menu' });
+  const link = nav.getByRole('link', { name });
+  await expect(nav.getByRole('link', { name: 'Live' })).toBeVisible();
+  if (await link.isVisible()) return link.click();
+  await nav.getByRole('button', { name: 'More' }).click();
+  await page.getByRole('dialog', { name: 'More' }).getByRole('link', { name }).click();
 }

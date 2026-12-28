@@ -3,6 +3,7 @@
  * (UPI link, CSV export, India dates). All money maths happens in the database.
  */
 import type { Bill } from './customer';
+import type { LiveBill } from './live';
 import { isNetworkError, readJson, writeJson } from './net';
 import { getSupabase } from './supabase';
 
@@ -126,6 +127,17 @@ async function rpc<T>(fn: string, args: Record<string, unknown> = {}): Promise<T
 }
 
 /** Bill detail; with no internet the last saved copy is shown (actions still go to the outbox). */
+/** A table opened on the owner's screen: every guest's running bill, and who just paid. */
+export interface TableBills {
+  bills: OwnerBill[];
+  paid: (LiveBill & { paid_at: string })[];
+}
+export async function fetchTableBills(tableId: string): Promise<TableBills> {
+  const { data, error } = await getSupabase().rpc('owner_table_bills', { p_table_id: tableId });
+  if (error) throw error;
+  return data as TableBills;
+}
+
 export async function fetchOwnerBill(sessionId: string): Promise<OwnerBill> {
   const key = `to.bill.${sessionId}`;
   try {

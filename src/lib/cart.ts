@@ -121,6 +121,12 @@ export function toOrderPayload(lines: CartLine[]) {
   }));
 }
 
+/** Dish names in the cart that can no longer be ordered (sold out, removed, or an add-on is gone). */
+export function lostDishes(lines: CartLine[], menu: CustomerCategory[]): string[] {
+  const kept = new Set(reconcileCart(lines, menu).map((l) => l.key));
+  return [...new Set(lines.filter((l) => !kept.has(l.key)).map((l) => l.name))];
+}
+
 /**
  * Drop cart lines whose dish or add-on is no longer on the menu (e.g. the owner
  * marked it out of stock since the cart was saved), and refresh preview prices.

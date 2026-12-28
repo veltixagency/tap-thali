@@ -60,15 +60,15 @@ select is((select tax_total from public.table_sessions where id = tests.v('s1'):
 select is((select grand_total from public.table_sessions where id = tests.v('s1')::uuid), 609.00::numeric, 'total 609');
 
 -- =====================================================================
--- Round 2 (phone 2, same table): Butter Naan x2 (80) + Garlic Naan (60); garlic naan ran out
+-- Round 2 (same phone): Butter Naan x2 (80) + Garlic Naan (60); garlic naan ran out
 -- =====================================================================
-select tests.act_as('c0000000-0000-4000-a000-000000000002');
+select tests.act_as('c0000000-0000-4000-a000-000000000001');
 insert into tests.vars select 'r2', public.customer_place_order('demo-spice-garden-table-01',
   '[{"item_id":"30000000-0000-4000-a000-000000000008","qty":2},{"item_id":"30000000-0000-4000-a000-000000000009","qty":1}]',
   'flow-key-r2-0001', 'Guest') ->> 'order_id';
 reset role;
 select is((select session_id::text from public.orders where id = tests.v('r2')::uuid), tests.v('s1'),
-          'second phone at the same table joins the same bill');
+          'the next order from the same phone joins its bill');
 select is((select round_no from public.orders where id = tests.v('r2')::uuid), 2, 'it is round 2');
 
 select tests.act_as('00000000-0000-4000-a000-000000000002');
@@ -142,7 +142,7 @@ select results_eq(
 -- =====================================================================
 -- Customer asks for the bill
 -- =====================================================================
-select tests.act_as('c0000000-0000-4000-a000-000000000002');
+select tests.act_as('c0000000-0000-4000-a000-000000000001');
 select is((public.customer_request_bill('demo-spice-garden-table-01') -> 'session' ->> 'status'), 'bill_requested',
           'customer asks for the bill');
 select is((public.customer_get_my_session('demo-spice-garden-table-01') -> 'session' -> 'upi' ->> 'note'),
@@ -212,7 +212,8 @@ reset role;
 -- =====================================================================
 -- Atomic: payment refused while a round is pending; nothing half-saved
 -- =====================================================================
-select tests.act_as('c0000000-0000-4000-a000-000000000002');
+select tests.act_as('c0000000-0000-4000-a000-000000000001');
+select public.customer_order_more('demo-spice-garden-table-01'); -- the bill was asked: unlock it first
 insert into tests.vars select 'r4', public.customer_place_order('demo-spice-garden-table-01',
   '[{"item_id":"30000000-0000-4000-a000-000000000008","qty":1}]', 'flow-key-r4-0001', 'Guest') ->> 'order_id';
 reset role;

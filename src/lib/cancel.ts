@@ -47,3 +47,16 @@ export function reasonReady(r: CancelReason | null, note: string): boolean {
 export function tableToken(no: number | null | undefined): string | null {
   return no ? `G-${no}` : null;
 }
+
+/** Name and token(s) of the guest who owns a bill (latest name wins; tokens in order). */
+export function billOwner(bill: {
+  rounds: { status: string; customer_name: string | null; token_no?: number | null }[];
+}): { name: string | null; tokens: string[] } {
+  const live = bill.rounds.filter((r) => r.status === 'accepted' || r.status === 'pending');
+  const name = [...live].reverse().find((r) => r.customer_name)?.customer_name ?? null;
+  const tokens = live
+    .filter((r) => r.status === 'accepted')
+    .map((r) => tableToken(r.token_no))
+    .filter((x): x is string => Boolean(x));
+  return { name, tokens };
+}

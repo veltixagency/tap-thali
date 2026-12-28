@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  lostDishes,
   addLine,
   cartCount,
   cartTotal,
@@ -122,5 +123,35 @@ describe('cart maths (preview only; the database recomputes)', () => {
     expect(out).toHaveLength(1);
     expect(out[0].basePrice).toBe(160);
     expect(out[0].options[0].price).toBe(10);
+  });
+});
+
+describe('dishes that sold out while in the cart', () => {
+  const dish = (id: string, is_available: boolean) => ({
+    id,
+    name: id,
+    description: null,
+    price: 10,
+    image_url: null,
+    is_veg: true,
+    is_available,
+    groups: [],
+  });
+  const line = (id: string) => ({
+    key: id,
+    itemId: id,
+    name: id,
+    isVeg: true,
+    basePrice: 10,
+    qty: 1,
+    options: [],
+  });
+  it('names them once, and nothing when all is fine', () => {
+    const cart = [line('Tikka'), line('Naan')];
+    const menu = (ok: boolean) => [
+      { id: 'c', name: 'c', items: [dish('Tikka', ok), dish('Naan', true)] },
+    ];
+    expect(lostDishes(cart, menu(false))).toEqual(['Tikka']);
+    expect(lostDishes(cart, menu(true))).toEqual([]);
   });
 });

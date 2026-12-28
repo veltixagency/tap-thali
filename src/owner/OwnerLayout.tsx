@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { fetchRestaurant } from '../lib/api';
 import { listenToRestaurantStatus } from '../lib/live';
 import { isNetworkError, readJson, useOnline, writeJson } from '../lib/net';
@@ -9,6 +9,7 @@ import { t } from '../lib/strings';
 import type { Restaurant, StaffRow } from '../lib/types';
 import { useAsync } from '../lib/useAsync';
 import { KotProvider } from './kot';
+import { OwnerDock, type DockItem } from './OwnerDock';
 import { ShiftProvider } from './shift';
 import { SyncPanel } from './SyncPanel';
 import { useOwnerSync } from './useSync';
@@ -20,13 +21,10 @@ import {
   IconHistory,
   IconLogout,
   IconMenu,
-  IconPlus,
   IconQr,
-  IconUser,
+  IconSettings,
   OfflineBanner,
   Spinner,
-  TabBar,
-  type TabItem,
 } from '../ui';
 
 interface OwnerCtx {
@@ -56,14 +54,14 @@ function readDark() {
   }
 }
 
-const NAV: TabItem[] = [
+const NAV: DockItem[] = [
   { to: '/owner', label: t.navLive, icon: <IconGrid />, end: true },
   { to: '/owner/menu', label: t.navMenu, icon: <IconMenu /> },
-  { to: '/owner/tables', label: t.navTables, icon: <IconQr /> },
-  { to: '/owner/history', label: t.navHistory, icon: <IconHistory />, mobile: false },
-  { to: '/owner/analytics', label: t.navAnalytics, icon: <IconChart />, mobile: false },
-  { to: '/owner/offers', label: t.navOffers, icon: <IconStar />, mobile: false },
-  { to: '/owner/settings', label: t.navSettings, icon: <IconUser /> },
+  { to: '/owner/tables', label: t.navTables, short: t.navQr, icon: <IconQr /> },
+  { to: '/owner/history', label: t.navHistory, icon: <IconHistory />, more: true },
+  { to: '/owner/analytics', label: t.navAnalytics, icon: <IconChart />, more: true },
+  { to: '/owner/offers', label: t.navOffers, icon: <IconStar />, more: true },
+  { to: '/owner/settings', label: t.navSettings, icon: <IconSettings />, more: true },
 ];
 
 /** Shown to owner and staff when the restaurant is suspended or its plan has ended. */
@@ -166,7 +164,6 @@ async function loadRestaurant(id: string) {
 function OwnerShell() {
   const { staff: staffOrNull, session, signOut } = useAuth();
   const staff = staffOrNull!;
-  const navigate = useNavigate();
   const location = useLocation();
   const online = useOnline();
   const syncNow = useOwnerSync(session?.user.id ?? '');
@@ -256,6 +253,7 @@ function OwnerShell() {
     );
 
   const isOwner = staff.role === 'owner';
+  const onLive = location.pathname === '/owner' || location.pathname === '/owner/';
   // Menu, tables and settings change prices and QR codes: only with internet (no half-saved data).
   const editsLocked = !online && location.pathname !== '/owner';
 
@@ -264,85 +262,86 @@ function OwnerShell() {
       value={{ restaurant, setRestaurant: setData, staff, isOwner, dark, setDark, syncNow }}
     >
       <KotProvider key={restaurant.id} restaurant={restaurant}>
-      <ShiftProvider restaurantId={restaurant.id}>
-        <OfflineBanner />
-        <div className="flex min-h-dvh">
-          <TabBar
-            items={NAV.filter(
-              (i) => i.to !== '/owner/offers' || featureOn(restaurant.features, 'coupons'),
-            )}
-            label={t.ownerNav}
-            top={<Brand />}
-            bottom={<SideCard />}
-            action={
-              isOwner
-                ? {
-                    label: t.addItem,
-                    icon: <IconPlus size={24} />,
-                    onClick: () => navigate('/owner/menu', { state: { addItem: Date.now() } }),
-                  }
-                : undefined
-            }
-          />
-          <div className="flex min-w-0 flex-1 flex-col">
-            <header className="no-print sticky top-0 z-30 flex items-center justify-between gap-3 bg-bg/90 px-3 py-2.5 backdrop-blur md:px-8 md:py-5">
-              <div className="flex min-w-0 items-center gap-3">
-                <span className="md:hidden">
-                  <Avatar restaurant={restaurant} size="sm" />
-                </span>
-                <div className="min-w-0">
-                  <p className="truncate text-lg font-extrabold leading-tight md:text-2xl">
-                    {greeting()},{' '}
-                    {firstName(staff.display_name) ?? (isOwner ? t.owner : t.staffRole)}
-                  </p>
-                  <p className="truncate text-xs text-muted md:text-sm">
-                    {restaurant.name} · {todayLabel()}
-                  </p>
-                </div>
-              </div>
-              <div className="flex shrink-0 items-center gap-2">
-                <span
-                  className={`hidden items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold sm:inline-flex ${
-                    online ? 'bg-success-soft text-success' : 'bg-warning-soft text-warning'
-                  }`}
-                >
-                  <span
-                    aria-hidden
-                    className={`h-2 w-2 rounded-full ${online ? 'bg-success' : 'bg-warning'}`}
-                  />
-                  {online ? t.statusOnline : t.statusOffline}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => void signOut()}
-                  className="inline-flex min-h-11 items-center gap-2 rounded-2xl bg-surface px-3 text-sm font-bold text-ink shadow-card hover:bg-surface-2 md:px-4"
-                >
-                  <IconLogout size={18} />
-                  <span className="hidden sm:inline">{t.signOut}</span>
-                  <span className="sr-only sm:hidden">{t.signOut}</span>
-                </button>
-                <span className="hidden md:block">
-                  <Avatar restaurant={restaurant} size="md" />
-                </span>
-              </div>
-            </header>
-            <main className="mx-auto w-full max-w-6xl flex-1 px-3 pb-24 pt-1 md:px-8 md:pb-10 md:pt-2">
-              {editsLocked && (
-                <p
-                  role="status"
-                  className="mb-4 rounded-2xl bg-warning-soft p-3 text-base font-bold text-warning"
-                >
-                  {t.offlineEditsDisabled}
-                </p>
+        <ShiftProvider restaurantId={restaurant.id}>
+          <OfflineBanner />
+          <div className="flex min-h-dvh flex-col">
+            <OwnerDock
+              items={NAV.filter(
+                (i) => i.to !== '/owner/offers' || featureOn(restaurant.features, 'coupons'),
               )}
-              <SyncPanel />
-              <fieldset disabled={editsLocked} className="m-0 min-w-0 border-0 p-0">
-                <Outlet />
-              </fieldset>
-            </main>
+              parcelFeature={featureOn(restaurant.features, 'parcel')}
+              onSignOut={() => void signOut()}
+            />
+            <div className="flex min-w-0 flex-1 flex-col">
+              {/* The live board has its own compact header (time, money, switches). */}
+              {!onLive && (
+                <header className="no-print sticky top-0 z-30 flex items-center justify-between gap-3 bg-bg/90 px-3 py-2.5 backdrop-blur md:px-8 md:py-5">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="md:hidden">
+                      <Avatar restaurant={restaurant} size="sm" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate text-lg font-extrabold leading-tight md:text-2xl">
+                        {greeting()},{' '}
+                        {firstName(staff.display_name) ?? (isOwner ? t.owner : t.staffRole)}
+                      </p>
+                      <p className="truncate text-xs text-muted md:text-sm">
+                        {restaurant.name} · {todayLabel()}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <span
+                      className={`hidden items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold sm:inline-flex ${
+                        online ? 'bg-success-soft text-success' : 'bg-warning-soft text-warning'
+                      }`}
+                    >
+                      <span
+                        aria-hidden
+                        className={`h-2 w-2 rounded-full ${online ? 'bg-success' : 'bg-warning'}`}
+                      />
+                      {online ? t.statusOnline : t.statusOffline}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void signOut()}
+                      className="inline-flex min-h-11 items-center gap-2 rounded-2xl bg-surface px-3 text-sm font-bold text-ink shadow-card hover:bg-surface-2 md:px-4"
+                    >
+                      <IconLogout size={18} />
+                      <span className="hidden sm:inline">{t.signOut}</span>
+                      <span className="sr-only sm:hidden">{t.signOut}</span>
+                    </button>
+                    <span className="hidden md:block">
+                      <Avatar restaurant={restaurant} size="md" />
+                    </span>
+                  </div>
+                </header>
+              )}
+              <main
+                className={
+                  onLive
+                    ? 'flex w-full flex-1 flex-col bg-lv-bg pb-28'
+                    : 'mx-auto w-full max-w-6xl flex-1 px-3 pb-28 pt-1 md:px-8 md:pt-2'
+                }
+              >
+                {editsLocked && (
+                  <p
+                    role="status"
+                    className="mb-4 rounded-2xl bg-warning-soft p-3 text-base font-bold text-warning"
+                  >
+                    {t.offlineEditsDisabled}
+                  </p>
+                )}
+                <div className={onLive ? 'px-3 pt-3 empty:hidden md:px-6' : ''}>
+                  <SyncPanel />
+                </div>
+                <fieldset disabled={editsLocked} className="m-0 min-w-0 flex-1 border-0 p-0">
+                  <Outlet />
+                </fieldset>
+              </main>
+            </div>
           </div>
-        </div>
-      </ShiftProvider>
+        </ShiftProvider>
       </KotProvider>
     </Ctx.Provider>
   );
@@ -386,41 +385,6 @@ function Avatar({ restaurant, size }: { restaurant: Restaurant; size: 'sm' | 'md
     >
       {restaurant.name.slice(0, 1).toUpperCase()}
     </span>
-  );
-}
-
-/** Side bar logo: App name with an amber dot (GoMeal style). */
-function Brand() {
-  return (
-    <Link
-      to="/owner"
-      className="inline-flex items-baseline text-[1.65rem] font-extrabold tracking-tight text-ink"
-    >
-      {t.appName}
-      <span aria-hidden className="text-primary">
-        .
-      </span>
-    </Link>
-  );
-}
-
-/** Amber card at the bottom of the side bar: the most useful next step. */
-function SideCard() {
-  return (
-    <div className="owner-hero relative overflow-hidden rounded-3xl p-5">
-      <span aria-hidden className="absolute right-3 top-3 grid grid-cols-4 gap-1 opacity-50">
-        {Array.from({ length: 12 }, (_, i) => (
-          <span key={i} className="h-1 w-1 rounded-full bg-white" />
-        ))}
-      </span>
-      <p className="max-w-[11rem] text-[15px] font-extrabold leading-snug">{t.sideCardTitle}</p>
-      <Link
-        to="/owner/tables"
-        className="mt-3 inline-flex min-h-10 items-center rounded-xl bg-white px-4 text-sm font-bold text-[#1b1b23] shadow-card"
-      >
-        {t.sideCardAction}
-      </Link>
-    </div>
   );
 }
 

@@ -397,10 +397,59 @@ export async function mockSupabase(page: Page, db: MockDb = seedDb()): Promise<M
     r.owner_seen_at !== null && T(r.owner_seen_at) < Date.now() - 60_000;
   const isLive = (r: Row) =>
     r.is_active && (!r.plan_expires_at || T(r.plan_expires_at) > Date.now());
-  const openSessionOf = (tableId: unknown) =>
-    db.table_sessions.find(
+  /** Running bills of a table (every phone has its own), and the one of a given phone. */
+  const runningAt = (tableId: unknown) =>
+    db.table_sessions.filter(
       (x) => x.table_id === tableId && ['open', 'bill_requested'].includes(x.status as string),
     );
+  const openSessionOf = (tableId: unknown, device?: unknown) =>
+    runningAt(tableId).find(
+      (x) =>
+        device === undefined ||
+        db.session_devices.some((d) => d.session_id === x.id && d.device_user_id === device),
+    );
+  const guestOf = (ses: Row) => {
+    const orders = db.orders.filter((o) => o.session_id === ses.id);
+    return {
+      customer_name: orders.filter((o) => o.customer_name).pop()?.customer_name ?? null,
+      tokens: orders.filter((o) => o.status === 'accepted' && o.token_no).map((o) => o.token_no),
+    };
+  };
+  const liveBill = (ses: Row) => {
+    recalc(ses.id);
+    const count = (st: string) =>
+      db.orders.filter((o) => o.session_id === ses.id && o.status === st).length;
+    return {
+      id: ses.id,
+      status: ses.status,
+      bill_no: ses.bill_no,
+      grand_total: ses.grand_total,
+      opened_at: ses.opened_at,
+      pending_count: count('pending'),
+      accepted_count: count('accepted'),
+      ...guestOf(ses),
+    };
+  };
+  /** The owner changed something guests can see. */
+  function menuChanged(rid: unknown) {
+    const r = restaurantById(rid);
+    r.menu_version = Number(r.menu_version ?? 0) + 1;
+    for (const x of db.sockets.filter((x) => x.topic === `realtime:menu:${rid}`)) {
+      try {
+        x.ws.send(
+          JSON.stringify([
+            x.joinRef,
+            null,
+            x.topic,
+            'broadcast',
+            { type: 'broadcast', event: 'menu', payload: {} },
+          ]),
+        );
+      } catch {
+        /* socket closed */
+      }
+    }
+  }
 
   const callJson = (x: Row) => ({
     id: x.id,
@@ -565,6 +614,7 @@ export async function mockSupabase(page: Page, db: MockDb = seedDb()): Promise<M
           customer_name: forStaff || o.device_user_id === viewer ? o.customer_name : null,
           note: forStaff || o.device_user_id === viewer ? o.note : null,
           reject_reason: o.reject_reason,
+          token_no: o.token_no ?? null,
           placed_at: o.placed_at,
           expires_at: o.expires_at,
           items: db.order_items
@@ -622,8 +672,10 @@ export async function mockSupabase(page: Page, db: MockDb = seedDb()): Promise<M
       const tbl = db.tables.find((x) => x.qr_token === a.p_qr_token && x.is_active);
       if (!tbl) fail('QR_INVALID');
       const r = restaurantById(tbl!.restaurant_id);
-      const ses = openSessionOf(tbl!.id);
+      const ses = u ? openSessionOf(tbl!.id, u.id) : undefined;
       return {
+        live_id: r.id,
+        menu_version: Number(r.menu_version ?? 0),
         restaurant: {
           name: r.name,
           slug: r.slug,
@@ -634,9 +686,11 @@ export async function mockSupabase(page: Page, db: MockDb = seedDb()): Promise<M
         table: { number: tbl!.number, label: tbl!.label },
         ordering_status: !isLive(r)
           ? 'paused'
-          : r.strict_mode && !tbl!.is_open
-            ? 'table_closed'
-            : 'open',
+          : r.accepting_orders === false
+            ? 'shop_closed'
+            : tbl!.ordering_off || (r.strict_mode && !tbl!.is_open)
+              ? 'table_closed'
+              : 'open',
         has_active_session: Boolean(ses),
         my_device_in_session: Boolean(
           u &&
@@ -672,7 +726,8 @@ export async function mockSupabase(page: Page, db: MockDb = seedDb()): Promise<M
       if (!tbl) fail('QR_INVALID');
       const r = restaurantById(tbl!.restaurant_id);
       if (!isLive(r)) fail('RESTAURANT_PAUSED');
-      if (r.strict_mode && !tbl!.is_open) fail('TABLE_CLOSED');
+      if (tbl!.ordering_off || (r.strict_mode && !tbl!.is_open)) fail('TABLE_CLOSED');
+      if (!name) fail('NAME_REQUIRED');
       if (db.blocked_devices.some((b) => b.restaurant_id === r.id && b.device_user_id === u!.id))
         fail('DEVICE_BLOCKED');
       expire(r.id);
@@ -713,7 +768,7 @@ export async function mockSupabase(page: Page, db: MockDb = seedDb()): Promise<M
           mods: opts.map((o) => ({ name: o.op.name, price: o.op.price, qty: 1, group: o.g.name })),
         };
       });
-      let ses = openSessionOf(tbl!.id);
+      let ses = openSessionOf(tbl!.id, u!.id);
       if (!ses) {
         r.last_bill_no = (r.last_bill_no as number) + 1;
         ses = {
@@ -807,7 +862,8 @@ export async function mockSupabase(page: Page, db: MockDb = seedDb()): Promise<M
         : undefined;
       return {
         session: mine[0] ? billJson(mine[0].id, u!.id, false) : null,
-        table_has_active_session: Boolean(openSessionOf(tbl!.id)),
+        table_has_active_session: Boolean(openSessionOf(tbl!.id, u!.id)),
+        menu_version: Number(r.menu_version ?? 0),
         owner_online: !ownerOffline(r),
         server_time: now(),
         call: call ? callJson(call) : null,
@@ -967,28 +1023,51 @@ export async function mockSupabase(page: Page, db: MockDb = seedDb()): Promise<M
           .filter((x) => x.restaurant_id === rid && x.is_active)
           .sort((x, y) => (x.number as number) - (y.number as number))
           .map((x) => {
-            const ses = openSessionOf(x.id);
-            if (ses) recalc(ses.id);
+            const bills = runningAt(x.id).map(liveBill);
             return {
               id: x.id,
               number: x.number,
               label: x.label,
               is_open: x.is_open,
-              session: ses
-                ? {
-                    id: ses.id,
-                    status: ses.status,
-                    bill_no: ses.bill_no,
-                    grand_total: ses.grand_total,
-                    opened_at: ses.opened_at,
-                    pending_count: db.orders.filter(
-                      (o) => o.session_id === ses.id && o.status === 'pending',
-                    ).length,
-                    accepted_count: db.orders.filter(
-                      (o) => o.session_id === ses.id && o.status === 'accepted',
-                    ).length,
-                  }
-                : null,
+              session: bills[0] ?? null,
+              sessions: bills,
+            };
+          }),
+        accepting_orders: restaurantById(rid).accepting_orders !== false,
+        off_tables: db.tables
+          .filter((x) => x.restaurant_id === rid && x.ordering_off)
+          .map((x) => x.id),
+        counter_bills: db.table_sessions
+          .filter((x) => x.restaurant_id === rid && x.status === 'at_counter')
+          .map((x) => ({
+            ...liveBill(x),
+            table_number: db.tables.find((y) => y.id === x.table_id)!.number,
+            table_label: null,
+            counter_at: x.counter_at,
+          })),
+        kitchen: db.orders
+          .filter((o) => o.restaurant_id === rid && o.status === 'accepted' && !o.served_at)
+          .map((o) => {
+            const ses = db.table_sessions.find((x) => x.id === o.session_id)!;
+            return {
+              id: o.id,
+              session_id: o.session_id,
+              round_no: o.round_no,
+              table_number: db.tables.find((x) => x.id === ses.table_id)!.number,
+              table_label: null,
+              customer_name: o.customer_name,
+              note: o.note,
+              decided_at: o.decided_at,
+              token_no: o.token_no,
+              items: db.order_items
+                .filter((i) => i.order_id === o.id && i.status === 'active')
+                .map((i) => ({
+                  id: i.id,
+                  name: i.name_snapshot,
+                  qty: i.qty,
+                  modifiers: i.modifiers_snapshot,
+                  line_total: i.line_total,
+                })),
             };
           }),
         calls: db.service_requests
@@ -1066,6 +1145,10 @@ export async function mockSupabase(page: Page, db: MockDb = seedDb()): Promise<M
         }
         if (decision === 'accept') {
           o.status = 'accepted';
+          o.decided_at = now();
+          const shop = restaurantById(o.restaurant_id);
+          shop.token_last = Number(shop.token_last ?? 0) + 1;
+          o.token_no = shop.token_last;
           recalc(o.session_id);
         } else {
           if (!reason || reason.length < 2) fail('REASON_REQUIRED');
@@ -1095,6 +1178,30 @@ export async function mockSupabase(page: Page, db: MockDb = seedDb()): Promise<M
         broadcast(o.restaurant_id, o.session_id);
         return { blocked: true };
       }),
+    owner_mark_served: (u, a) => {
+      const o = db.orders.find((x) => x.id === a.p_order_id) ?? fail('NOT_FOUND');
+      if (staffOf(u)?.restaurant_id !== o.restaurant_id) fail('NOT_ALLOWED');
+      o.served_at = now();
+      broadcast(o.restaurant_id, null);
+      return { order_id: o.id };
+    },
+    owner_live_parcels: () => ({ has_qr: true, accepting: true, parcels: [] }),
+    owner_set_accepting: (u, a) => {
+      const r = restaurantById(staffOf(u)!.restaurant_id);
+      r.accepting_orders = a.p_open;
+      menuChanged(r.id);
+      return {};
+    },
+    owner_set_tables_ordering: (u, a) => {
+      const rid = staffOf(u)!.restaurant_id;
+      const ids = a.p_table_ids as string[] | null;
+      for (const x of db.tables.filter(
+        (y) => y.restaurant_id === rid && (!ids || ids.includes(y.id as string)),
+      ))
+        x.ordering_off = a.p_off;
+      menuChanged(rid);
+      return {};
+    },
     owner_set_table_open: (u, a) =>
       once(u, a, () => {
         const tbl = db.tables.find((x) => x.id === a.p_table_id) ?? fail('NOT_FOUND');
@@ -1123,7 +1230,8 @@ export async function mockSupabase(page: Page, db: MockDb = seedDb()): Promise<M
     )
       fail('NOT_ALLOWED');
   };
-  const isOpenSes = (x: Row) => ['open', 'bill_requested'].includes(x.status as string);
+  const isOpenSes = (x: Row) =>
+    ['open', 'bill_requested', 'at_counter'].includes(x.status as string);
   const ownerBill = (sid: unknown) => {
     const ses = sesById(sid);
     return {
@@ -1160,6 +1268,20 @@ export async function mockSupabase(page: Page, db: MockDb = seedDb()): Promise<M
       recalc(ses!.id);
       broadcast(ses!.restaurant_id, ses!.id);
       return { session: billJson(ses!.id, u!.id, false) };
+    },
+    owner_table_bills: (u, a) => {
+      const tbl = db.tables.find((x) => x.id === a.p_table_id) ?? fail('NOT_FOUND');
+      needStaff(u, tbl.restaurant_id, 'any');
+      return {
+        bills: runningAt(tbl.id).map((x) => {
+          recalc(x.id);
+          return ownerBill(x.id);
+        }),
+        paid: db.table_sessions
+          .filter((x) => x.table_id === tbl.id && x.status === 'paid')
+          .map((x) => ({ ...liveBill(x), paid_at: x.paid_at }))
+          .reverse(),
+      };
     },
     owner_get_session: (u, a) => {
       const ses = sesById(a.p_session_id);
@@ -1240,9 +1362,19 @@ export async function mockSupabase(page: Page, db: MockDb = seedDb()): Promise<M
             reversed: false,
           });
         Object.assign(ses, { status: 'paid', paid_at: now(), closed_at: now() });
-        db.tables.find((x) => x.id === ses.table_id)!.is_open = false;
+        if (runningAt(ses.table_id).length === 0)
+          db.tables.find((x) => x.id === ses.table_id)!.is_open = false;
         broadcast(ses.restaurant_id, ses.id);
         return { session_id: ses.id, status: 'paid', grand_total: ses.grand_total };
+      }),
+    owner_move_to_counter: (u, a) =>
+      once(u, a, () => {
+        const ses = sesById(a.p_session_id);
+        needStaff(u, ses.restaurant_id, 'any');
+        if (!isOpenSes(ses)) fail('SESSION_CLOSED');
+        Object.assign(ses, { status: 'at_counter', counter_at: now() });
+        broadcast(ses.restaurant_id, ses.id);
+        return { session_id: ses.id, status: 'at_counter' };
       }),
     owner_undo_payment: (u, a) =>
       once(u, a, () => {
@@ -1422,6 +1554,7 @@ export async function mockSupabase(page: Page, db: MockDb = seedDb()): Promise<M
     if (!u) return false;
     const [, kind, id] = topic.split(':');
     if (kind === 'restaurant') return restaurantOf(u) === id;
+    if (kind === 'menu') return true;
     if (kind === 'session')
       return (
         db.session_devices.some((d) => d.session_id === id && d.device_user_id === u.id) ||
@@ -1739,6 +1872,8 @@ export async function mockSupabase(page: Page, db: MockDb = seedDb()): Promise<M
         const patch = body();
         const updated = allowed ? target : [];
         updated.forEach((r) => Object.assign(r, patch));
+        if (updated.length && ['menu_items', 'categories', 'modifier_options'].includes(table))
+          menuChanged(updated[0].restaurant_id);
         return respondRows(route, updated);
       }
     }

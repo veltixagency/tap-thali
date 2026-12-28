@@ -47,6 +47,12 @@ function board() {
   render(
     <ToastProvider>
       <KitchenBoard
+        lane="counter"
+        calls={[]}
+        billsAsked={[]}
+        counterBills={[]}
+        onCall={() => undefined}
+        onBill={() => undefined}
         orders={[]}
         meta={new Map()}
         cancels={[]}
@@ -65,6 +71,7 @@ function board() {
       />
     </ToastProvider>,
   );
+  fireEvent.click(screen.getByRole('button', { name: `${t.takePayment}: P-7` }));
   fireEvent.click(screen.getByRole('button', { name: t.parcelCustomerLeft }));
   return { box: screen.getByTestId('parcel-left-7'), onChanged };
 }

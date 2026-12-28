@@ -294,3 +294,21 @@ describe('receipt: dine-in vs parcel', () => {
     expect(d.total.value).toBe('₹263');
   });
 });
+
+describe('own bill per guest', () => {
+  it('prints the guest name and token(s) on a table receipt', () => {
+    const mine: Bill = {
+      ...bill,
+      rounds: bill.rounds.map((r) => ({ ...r, customer_name: 'Riya', token_no: 12 })),
+    };
+    const info = receiptData(mine, {
+      name: 'Spice',
+      slug: 's',
+      logo_url: null,
+      brand_color: '#000000',
+      tax_percent: 5,
+    }).info;
+    expect(info).toContainEqual({ label: 'Guest', value: 'Riya' });
+    expect(info.find((r) => r.label === 'Token')?.value).toContain('G-12');
+  });
+});

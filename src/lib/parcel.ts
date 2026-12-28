@@ -75,6 +75,8 @@ export interface ParcelInfo {
   /** Nothing going: this phone's parcel collected in the last 3 hours (thank-you screen). */
   last_parcel?: Parcel | null;
   server_time: string;
+  /** Id of this shop's live-menu channel. */
+  live_id?: string;
 }
 
 export const isPayAtPickup = (p: Pick<Parcel, 'pay_mode'>) => p.pay_mode === 'pickup';

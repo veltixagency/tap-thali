@@ -43,19 +43,16 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setItem(null);
   }, []);
 
-  const show = useCallback<ToastApi['show']>(
-    (message, tone = 'success', action) => {
-      window.clearTimeout(timer.current);
-      setItem((prev) => {
-        if (prev && !action && !prev.action && prev.message === message && prev.tone === tone)
-          return { ...prev, count: prev.count + 1 };
-        return { id: nextId.current++, message, tone, action, count: 1 };
-      });
-      const ms = action || tone === 'error' ? DURATION_MS.long : DURATION_MS.quick;
-      timer.current = window.setTimeout(() => setItem(null), ms);
-    },
-    [],
-  );
+  const show = useCallback<ToastApi['show']>((message, tone = 'success', action) => {
+    window.clearTimeout(timer.current);
+    setItem((prev) => {
+      if (prev && !action && !prev.action && prev.message === message && prev.tone === tone)
+        return { ...prev, count: prev.count + 1 };
+      return { id: nextId.current++, message, tone, action, count: 1 };
+    });
+    const ms = action || tone === 'error' ? DURATION_MS.long : DURATION_MS.quick;
+    timer.current = window.setTimeout(() => setItem(null), ms);
+  }, []);
 
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
@@ -68,7 +65,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <div
         aria-live="polite"
         role="status"
-        className="pointer-events-none fixed inset-x-0 bottom-20 z-[60] flex justify-center px-4 sm:bottom-6"
+        className="pointer-events-none fixed inset-x-0 bottom-28 z-[60] flex justify-center px-4"
       >
         {item && (
           <div
@@ -84,20 +81,47 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               }`}
             >
               {isError ? (
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth="3" strokeLinecap="round">
+                <svg
+                  width="15"
+                  height="15"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="#FFFFFF"
+                  strokeWidth="3"
+                  strokeLinecap="round"
+                >
                   <path d="M12 7v6M12 17h.01" />
                 </svg>
               ) : item.tone === 'info' ? (
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth="3" strokeLinecap="round">
+                <svg
+                  width="15"
+                  height="15"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="#FFFFFF"
+                  strokeWidth="3"
+                  strokeLinecap="round"
+                >
                   <path d="M12 11v6M12 7h.01" />
                 </svg>
               ) : (
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                <svg
+                  width="15"
+                  height="15"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="#FFFFFF"
+                  strokeWidth="3"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
                   <path d="M5 12.5l4.5 4.5L19 7.5" />
                 </svg>
               )}
             </span>
-            <span className={`truncate text-sm font-bold ${isError ? 'text-[#A61B10]' : 'text-white'}`}>
+            <span
+              className={`truncate text-sm font-bold ${isError ? 'text-[#A61B10]' : 'text-white'}`}
+            >
               {item.message}
             </span>
             {item.count > 1 && (
@@ -109,7 +133,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               <button
                 type="button"
                 className={`pointer-events-auto min-h-9 flex-none rounded-full px-3.5 text-[13px] font-extrabold ${
-                  isError ? 'bg-[#FDE7E4] text-[#A61B10]' : 'bg-white/15 text-white hover:bg-white/25'
+                  isError
+                    ? 'bg-[#FDE7E4] text-[#A61B10]'
+                    : 'bg-white/15 text-white hover:bg-white/25'
                 }`}
                 onClick={() => {
                   item.action?.onClick();

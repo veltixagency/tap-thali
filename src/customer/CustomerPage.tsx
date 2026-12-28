@@ -6,6 +6,7 @@ import {
   cartCount,
   cartTotal,
   lineKey,
+  lostDishes,
   reconcileCart,
   setQty,
   toOrderPayload,
@@ -41,7 +42,7 @@ import { MenuList } from './MenuList';
 import { CouponBox } from './CouponBox';
 import { OfferBanner, useOffers } from './OfferBanner';
 import { OrderView } from './OrderView';
-import { TableBusy } from './TableBusy';
+import { SoldOutNote, useMenuLive } from './liveMenu';
 
 /** An order that was pressed but has not reached the server yet (kept on the phone). */
 interface QueuedOrder {
@@ -102,6 +103,13 @@ export function CustomerPage() {
   // a call to staff is on its way: check every few seconds (the phone has no live channel for it)
   const callLive = mine?.call?.status === 'open' || mine?.call?.status === 'accepted';
 
+  // dishes that sold out while they were in this cart (told once, then closed)
+  const [soldOut, setSoldOut] = useState<string[]>([]);
+  const cartRef = useRef(cart);
+  useEffect(() => {
+    cartRef.current = cart;
+  }, [cart]);
+
   // ---------- menu (cached first, then fresh) ----------
   const loadTable = useCallback(async () => {
     try {
@@ -109,7 +117,15 @@ export function CustomerPage() {
       setInfo(fresh);
       setFromCache(false);
       setFatal(null);
+      const lost = lostDishes(cartRef.current, fresh.menu);
+      if (lost.length > 0) setSoldOut(lost);
       setCart((c) => reconcileCart(c, fresh.menu));
+      // a dish that is open on screen shows its new price / add-ons, or closes when it is gone
+      setOpenItem((o) => {
+        if (!o) return o;
+        const now = fresh.menu.flatMap((c) => c.items).find((i) => i.id === o.id);
+        return now?.is_available ? now : null;
+      });
     } catch (e) {
       if (errorCode(e) === 'QR_INVALID') {
         setFatal('invalid');
@@ -122,6 +138,8 @@ export function CustomerPage() {
 
   // ---------- this phone's bill ----------
   const firstSession = useRef(true);
+  /** A bill that was already paid when the page opened: only then "Order again" is offered. */
+  const [paidBefore, setPaidBefore] = useState<string | null>(null);
   const loadMine = useCallback(async () => {
     try {
       const m = await fetchMySession(token);
@@ -129,10 +147,11 @@ export function CustomerPage() {
       // Coming back to the page (or a reload) while an order is running: show its status first.
       if (firstSession.current) {
         firstSession.current = false;
-        // Only a RUNNING bill opens the status page. A paid / closed bill never does:
-        // the next guest scanning on this phone must land on the menu, fresh.
+        // A running bill, or one this phone just paid (refresh): show it first.
         const st = m.session?.status;
-        if (st === 'open' || st === 'bill_requested' || st === 'at_counter') setView('order');
+        if (st === 'open' || st === 'bill_requested' || st === 'at_counter' || st === 'paid')
+          setView('order');
+        if (st === 'paid') setPaidBefore(m.session!.id);
       }
     } catch {
       /* offline or bot check pending: keep what we have, try again later */
@@ -143,6 +162,13 @@ export function CustomerPage() {
     void loadTable();
     void loadMine();
   }, [loadTable, loadMine]);
+
+  // Live menu: a ping from the owner's change, and a version check (every few seconds) as backup.
+  useMenuLive(info?.live_id, () => void loadTable());
+  useEffect(() => {
+    if (!mine || mine.menu_version === undefined || info?.menu_version === undefined) return;
+    if (mine.menu_version !== info.menu_version) void loadTable();
+  }, [mine]); // oxlint-disable-line react-hooks/exhaustive-deps
 
   // festival offers: shown only while the owner has one on and running (re-checked every 20 s)
   const couponsOn = !!info && featureOn(info.restaurant.features, 'coupons');
@@ -278,23 +304,6 @@ export function CustomerPage() {
     }
   };
 
-  // A new phone at a table that already has someone else's running bill.
-  const busyKey = `to.busyok.${token}`;
-  // "I'm with them" is remembered for 3 hours, and forgotten as soon as the table is free.
-  const [busyOk, setBusyOk] = useState(
-    () => Date.now() - (readJson<number>(busyKey) ?? 0) < 3 * 60 * 60 * 1000,
-  );
-  const joinBusyTable = () => {
-    writeJson(busyKey, Date.now());
-    setBusyOk(true);
-  };
-  useEffect(() => {
-    if (busyOk && mine && !mine.table_has_active_session) {
-      writeJson(busyKey, null);
-      setBusyOk(false);
-    }
-  }, [busyOk, mine, busyKey]);
-
   const doCall = async (kind: CallKind, callNote: string) => {
     setCalling(true);
     setCallError(null);
@@ -392,14 +401,6 @@ export function CustomerPage() {
     bill &&
     (bill.status === 'open' || bill.status === 'bill_requested' || bill.status === 'at_counter');
   const callOn = featureOn(info.restaurant.features, 'call_waiter'); // admin switch
-  // Someone else's bill is running on this table and this phone is not on it.
-  const tableBusy =
-    !!mine &&
-    mine.table_has_active_session &&
-    !mine.table_session_mine &&
-    !activeBill &&
-    !queued &&
-    !busyOk;
   const count = cartCount(cart);
 
   return (
@@ -456,6 +457,8 @@ export function CustomerPage() {
         />
       )}
 
+      <SoldOutNote names={soldOut} onClose={() => setSoldOut([])} />
+
       {view === 'order' ? (
         <>
           <button
@@ -499,6 +502,11 @@ export function CustomerPage() {
             onCancel={doCancel}
             onAskCancel={doAskCancel}
             onAddMore={() => setView('menu')}
+            onOrderAgain={
+              bill && bill.id === paidBefore && info.ordering_status === 'open'
+                ? () => setView('menu')
+                : undefined
+            }
             onOrderMore={() => void doOrderMore()}
             unlocking={unlocking}
             movedToTable={mine?.moved_to_table ?? null}
@@ -516,15 +524,6 @@ export function CustomerPage() {
             onRated={() => void loadMine()}
           />
         </>
-      ) : tableBusy ? (
-        <TableBusy
-          finishing={mine?.table_session_status === 'bill_requested'}
-          paidHere={mine?.paid_here_recently === true}
-          callOpen={mine?.call?.status === 'open' || mine?.call?.status === 'accepted'}
-          calling={calling}
-          onJoin={joinBusyTable}
-          onCallStaff={callOn ? () => void doCall('waiter', t.busyCallNote) : undefined}
-        />
       ) : (
         <>
           {info.ordering_status === 'shop_closed' && (

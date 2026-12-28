@@ -96,6 +96,7 @@ export function CartSheet({
             value={name}
             maxLength={NAME_MAX}
             required={nameRequired}
+            error={error === t.nameNeeded ? error : undefined}
             autoComplete="given-name"
             onChange={(e) => onName(e.target.value)}
           />
@@ -107,7 +108,7 @@ export function CartSheet({
             onChange={(e) => onNote(e.target.value)}
           />
           <p className="text-sm text-muted">{t.shareLocationNote}</p>
-          {error && (
+          {error && error !== t.nameNeeded && (
             <p
               role="alert"
               className="rounded-xl bg-danger-soft p-3 text-base font-bold text-danger"

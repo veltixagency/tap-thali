@@ -7,6 +7,8 @@ import {
   cartCount,
   cartTotal,
   lineKey,
+  lostDishes,
+  reconcileCart,
   setQty,
   toOrderPayload,
   type CartLine,
@@ -35,6 +37,7 @@ import { CancelSheet } from './CancelSheet';
 import { CartSheet } from './CartSheet';
 import { reasonText, type CancelReason } from '../lib/cancel';
 import { ItemSheet } from './ItemSheet';
+import { SoldOutNote, useMenuLive } from './liveMenu';
 import { MenuList } from './MenuList';
 import { CouponBox } from './CouponBox';
 import { OfferBanner, useOffers } from './OfferBanner';
@@ -61,6 +64,13 @@ export function ParcelPage() {
   const lastStage = useRef<string | null>(null);
   const wasLive = useRef(false);
 
+  // dishes that sold out while they were in this cart (told once, then closed)
+  const [soldOut, setSoldOut] = useState<string[]>([]);
+  const cartRef = useRef(cart);
+  useEffect(() => {
+    cartRef.current = cart;
+  }, [cart]);
+
   useEffect(() => writeJson(cartKey, cart.length ? cart : null), [cart, cartKey]);
 
   const load = useCallback(async () => {
@@ -68,6 +78,14 @@ export function ParcelPage() {
       const fresh = await fetchParcel(qrToken);
       setInfo(fresh);
       setFatal(null);
+      const lost = lostDishes(cartRef.current, fresh.menu);
+      if (lost.length > 0) setSoldOut(lost);
+      setCart((c) => (c.length ? reconcileCart(c, fresh.menu) : c));
+      setOpenItem((o) => {
+        if (!o) return o;
+        const now = fresh.menu.flatMap((c) => c.items).find((i) => i.id === o.id);
+        return now?.is_available ? now : null;
+      });
       // the parcel just became ready: buzz the phone
       const stage = fresh.parcel ? parcelStage(fresh.parcel) : null;
       if (stage === 'ready' && lastStage.current && lastStage.current !== 'ready') {
@@ -91,6 +109,8 @@ export function ParcelPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useMenuLive(info?.live_id, () => void load()); // sold out, price, parcel off: at once
 
   const parcel = info?.parcel ?? null;
   const live = parcel && parcel.status !== 'handed' && parcel.status !== 'closed';
@@ -214,6 +234,8 @@ export function ParcelPage() {
           </button>
         )}
       </header>
+
+      <SoldOutNote names={soldOut} onClose={() => setSoldOut([])} />
 
       {info.ordering_status === 'shop_closed' && !live ? (
         <div className="guest-up flex flex-col items-center gap-2 rounded-[1.75rem] bg-surface p-6 text-center shadow-card">
