@@ -82,7 +82,7 @@ export function ticketNode(ticket: KotTicket, reprint: boolean, paper: 80 | 58):
     el(
       'div',
       `font-size:${size(15, 13)}`,
-      [ticket.kind === 'parcel' ? t.kotParcel : t.table, ticket.label].filter(Boolean).join(' '),
+      [ticket.kind === 'parcel' ? t.kotParcel : t.table, ticket.label].filter(Boolean).join(', '),
     ),
     el(
       'div',

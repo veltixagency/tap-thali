@@ -61,6 +61,13 @@ const toItems = (items: RawItem[]): KotItem[] =>
 export const tableKey = (orderId: string) => `o:${orderId}`;
 export const parcelKey = (roundId: string) => `r:${roundId}`;
 
+/** A table named "Table 1" is just table 1: do not print "Table table 1". */
+export function ticketLabel(label: string | null, number: number): string | null {
+  const text = label?.trim() ?? '';
+  const plain = text.toLowerCase().replace(/^table\s*(no\.?|#)?\s*/, '');
+  return plain === '' || plain.replace(/^0+/, '') === String(number) ? null : text;
+}
+
 export function tableTicket(k: KitchenRound): KotTicket {
   return {
     key: tableKey(k.id),
@@ -68,7 +75,7 @@ export function tableTicket(k: KitchenRound): KotTicket {
     cancelled: false,
     place: String(k.table_number),
     token: tableToken(k.token_no),
-    label: k.table_label,
+    label: ticketLabel(k.table_label, k.table_number),
     round: k.round_no,
     name: k.customer_name,
     at: k.decided_at,
@@ -109,7 +116,7 @@ export function cancelledTickets(
     cancelled: true,
     place: String(c.table_number),
     token: tableToken(c.token_no),
-    label: c.table_label,
+    label: ticketLabel(c.table_label, c.table_number),
     round: c.round_no,
     name: c.customer_name,
     at: c.at,

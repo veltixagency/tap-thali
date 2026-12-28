@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
+  ticketLabel,
   AUTO_MAX_AGE_MS,
   cancelledTickets,
   dueCancels,
@@ -146,5 +147,14 @@ describe('kitchen tickets', () => {
     expect(writeKotLog('r1', readKotLog('r1'), NOW + 4 * 24 * 3600_000)).toEqual({});
     localStorage.setItem('to.kot.settings.r1', '{"paper":999,"copies":50,"auto":"yes"}');
     expect(readKotSettings('r1')).toEqual(KOT_DEFAULTS);
+  });
+});
+
+describe('table name on the ticket', () => {
+  it('leaves out a name that only repeats the number', () => {
+    for (const same of ['table 1', 'Table 01', 'TABLE no. 1', '1', '  ', null])
+      expect(ticketLabel(same, 1)).toBeNull();
+    expect(ticketLabel('Terrace', 1)).toBe('Terrace');
+    expect(ticketLabel('Table 12', 1)).toBe('Table 12');
   });
 });

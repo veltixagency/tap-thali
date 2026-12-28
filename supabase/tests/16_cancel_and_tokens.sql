@@ -1,7 +1,7 @@
 -- Cancel with a reason (table + parcel) and daily table tokens G-1, G-2 … given on accept.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(24);
+select plan(25);
 
 create schema tests;
 grant usage on schema tests to anon, authenticated, service_role;
@@ -66,6 +66,18 @@ select tests.act_as('00000000-0000-4000-a000-000000000002');
 select public.owner_decide_order(tests.v('a2')::uuid, 'accept');
 reset role;
 select is((select token_no from public.orders where id = tests.v('a2')::uuid), 1, 'tokens start from T-1 every day');
+
+-- the day changes at 5 in the morning: a counter that already has a later date goes on, never back to G-1
+update public.restaurants set table_token_last = 7, table_token_day = (now() at time zone 'Asia/Kolkata')::date + 1
+ where id = '10000000-0000-4000-a000-000000000001';
+select tests.act_as('c0000000-0000-4000-a000-000000000033');
+insert into tests.vars select 'night', public.customer_place_order('demo-spice-garden-table-03',
+  '[{"item_id":"30000000-0000-4000-a000-000000000004","qty":1}]', 'tk-key-0000c1', 'Zoya') ->> 'order_id';
+reset role;
+select tests.act_as('00000000-0000-4000-a000-000000000002');
+select public.owner_decide_order(tests.v('night')::uuid, 'accept');
+reset role;
+select is((select token_no from public.orders where id = tests.v('night')::uuid), 8, 'the token count does not go back in the night');
 
 -- ---------- cancel before accept: reason required ----------
 select tests.act_as('c0000000-0000-4000-a000-000000000033');
