@@ -5,11 +5,13 @@ import { listenToRestaurantStatus } from '../lib/live';
 import { isNetworkError, readJson, useOnline, writeJson } from '../lib/net';
 import { useAuth } from '../lib/auth';
 import { featureOn } from '../lib/features';
+import { r } from '../lib/strings-repeat';
 import { t } from '../lib/strings';
 import type { Restaurant, StaffRow } from '../lib/types';
 import { useAsync } from '../lib/useAsync';
 import { KotProvider } from './kot';
 import { OwnerDock, type DockItem } from './OwnerDock';
+import { RepeatLiveStrip } from './repeat/LiveStrip';
 import { ShiftProvider } from './shift';
 import { SyncPanel } from './SyncPanel';
 import { useOwnerSync } from './useSync';
@@ -54,6 +56,24 @@ function readDark() {
   }
 }
 
+function IconRepeat() {
+  return (
+    <svg
+      aria-hidden
+      width="24"
+      height="24"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7c-5 0-5-4-2.5-4S12 7 12 7c0 0 0-4 2.5-4S17 7 12 7" />
+    </svg>
+  );
+}
+
 const NAV: DockItem[] = [
   { to: '/owner', label: t.navLive, icon: <IconGrid />, end: true },
   { to: '/owner/menu', label: t.navMenu, icon: <IconMenu /> },
@@ -61,8 +81,50 @@ const NAV: DockItem[] = [
   { to: '/owner/history', label: t.navHistory, icon: <IconHistory />, more: true },
   { to: '/owner/analytics', label: t.navAnalytics, icon: <IconChart />, more: true },
   { to: '/owner/offers', label: t.navOffers, icon: <IconStar />, more: true },
+  { to: '/owner/repeat', label: r.nav, icon: <IconRepeat />, more: true },
   { to: '/owner/settings', label: t.navSettings, icon: <IconSettings />, more: true },
 ];
+
+/** Repeat guests without Tap Thali ordering: only these pages exist for this restaurant. */
+const REPEAT_NAV: DockItem[] = [
+  { to: '/owner/repeat', label: r.tabToday, icon: <IconGrid />, end: true },
+  { to: '/owner/repeat/guests', label: r.tabGuests, icon: <IconStar />, ownerOnly: true },
+  { to: '/owner/repeat/offers', label: r.tabOffers, icon: <IconMenu />, ownerOnly: true },
+  {
+    to: '/owner/repeat/cards',
+    label: r.tabCards,
+    icon: <IconQr />,
+    more: true,
+    ownerOnly: true,
+  },
+  {
+    to: '/owner/repeat/report',
+    label: r.tabReport,
+    icon: <IconChart />,
+    more: true,
+    ownerOnly: true,
+  },
+  { to: '/owner/settings', label: t.navSettings, icon: <IconSettings />, more: true },
+];
+
+/** Which menu bar a restaurant gets from its admin switches. */
+export function navFor(features: Restaurant['features'], isOwner: boolean): DockItem[] {
+  const all = featureOn(features, 'ordering') ? NAV : REPEAT_NAV;
+  return all.filter(
+    (i) =>
+      (i.to !== '/owner/offers' || featureOn(features, 'coupons')) &&
+      (i.to !== '/owner/repeat' || featureOn(features, 'repeat')) &&
+      (!i.ownerOnly || isOwner),
+  );
+}
+
+/** A page that is not part of what this restaurant has → where to go instead (null = fine). */
+export function redirectFor(features: Restaurant['features'], pathname: string): string | null {
+  const repeatPage = /^\/owner\/repeat(\/|$)/.test(pathname);
+  if (!featureOn(features, 'ordering'))
+    return repeatPage || /^\/owner\/settings\/?$/.test(pathname) ? null : '/owner/repeat';
+  return repeatPage && !featureOn(features, 'repeat') ? '/owner' : null;
+}
 
 /** Shown to owner and staff when the restaurant is suspended or its plan has ended. */
 function PausedAccount({
@@ -253,6 +315,9 @@ function OwnerShell() {
     );
 
   const isOwner = staff.role === 'owner';
+  // The admin's switches decide which pages exist (checked again whenever they change).
+  const elsewhere = redirectFor(restaurant.features, location.pathname);
+  if (elsewhere) return <Navigate to={elsewhere} replace />;
   const onLive = location.pathname === '/owner' || location.pathname === '/owner/';
   // Menu, tables and settings change prices and QR codes: only with internet (no half-saved data).
   const editsLocked = !online && location.pathname !== '/owner';
@@ -266,9 +331,7 @@ function OwnerShell() {
           <OfflineBanner />
           <div className="flex min-h-dvh flex-col">
             <OwnerDock
-              items={NAV.filter(
-                (i) => i.to !== '/owner/offers' || featureOn(restaurant.features, 'coupons'),
-              )}
+              items={navFor(restaurant.features, isOwner)}
               parcelFeature={featureOn(restaurant.features, 'parcel')}
               onSignOut={() => void signOut()}
             />
@@ -321,7 +384,7 @@ function OwnerShell() {
                 className={
                   onLive
                     ? 'flex w-full flex-1 flex-col bg-lv-bg pb-28'
-                    : 'mx-auto w-full max-w-6xl flex-1 px-3 pb-28 pt-1 md:px-8 md:pt-2'
+                    : 'mx-auto w-full max-w-6xl flex-1 px-3 pb-28 pt-1 md:px-8 md:pt-2 print:p-0'
                 }
               >
                 {editsLocked && (
@@ -335,6 +398,7 @@ function OwnerShell() {
                 <div className={onLive ? 'px-3 pt-3 empty:hidden md:px-6' : ''}>
                   <SyncPanel />
                 </div>
+                {onLive && featureOn(restaurant.features, 'repeat') && <RepeatLiveStrip />}
                 <fieldset disabled={editsLocked} className="m-0 min-w-0 flex-1 border-0 p-0">
                   <Outlet />
                 </fieldset>

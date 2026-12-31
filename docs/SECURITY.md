@@ -29,6 +29,10 @@ Sab rules database ke andar lagte hain (RLS + SECURITY DEFINER functions). App k
 | `owner_mark_paid`, `owner_undo_payment`, `owner_close_unpaid` | owner or staff with payment right | totals must match; 5-minute undo |
 | `owner_reopen_bill`, `owner_set_table_count`, `owner_regenerate_qr`, `owner_update_staff`, `owner_remove_staff`, `owner_unblock_device`, `owner_analytics` | owner only | |
 | `admin_set_restaurant_status` | platform admin | |
+| `customer_repeat_*` | anonymous phone | only its own card, and only after staff confirmed this phone; blocked phone, 6 forms a day, 2 numbers per paid bill; same answer for a new and a known number |
+| `owner_repeat_today/confirm/reject/undo/given` | staff of that restaurant | names and codes, never phone numbers; discount worked out in the database |
+| other `owner_repeat_*` | owner only | phone numbers only in the message list and the download (audited) |
+| `admin_repeat_report` | platform admin | totals, first name, last 3 digits |
 | `admin_create_restaurant`, `owner_add_staff_member`, `owner_restaurant_of` | service_role only (Edge Functions) | |
 
 Full permission list: `supabase/migrations/*_grants*.sql`, `0008`, `0009`, `0010`, `0011`.

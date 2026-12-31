@@ -12,6 +12,12 @@ export { TablesPage } from './TablesPage';
 export { PrintQrPage } from './PrintQrPage';
 export { SettingsPage } from './SettingsPage';
 export { CouponsPage } from './CouponsPage';
+export { RepeatLayout } from './repeat/RepeatLayout';
+export { RepeatTodayPage } from './repeat/TodayPage';
+export { RepeatGuestsPage } from './repeat/GuestsPage';
+export { RepeatOffersPage } from './repeat/OffersPage';
+export { RepeatCardsPage, RepeatPrintPage } from './repeat/CardsPage';
+export { RepeatReportPage } from './repeat/ReportPage';
 
 export function PasswordRoute() {
   const { staff } = useAuth();

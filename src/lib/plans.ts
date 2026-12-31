@@ -4,7 +4,7 @@
  */
 import type { BillingCycle, Plan, PlanId, PlanPricing, Restaurant } from './types';
 
-export const PLAN_IDS: PlanId[] = ['basic', 'standard', 'premium'];
+export const PLAN_IDS: PlanId[] = ['basic', 'standard', 'premium', 'repeat'];
 
 /** Where owners ask for more tables or a bigger plan (WhatsApp, digits only, with country code). */
 export const SUPPORT_WHATSAPP = '919337805959';
@@ -50,7 +50,8 @@ export function upgradeHint(
   cycle: BillingCycle,
   extraTables: number,
 ): { next: Plan; nextPrice: number; now: number } | null {
-  const sorted = [...plans].sort((a, b) => a.sort_order - b.sort_order);
+  if (plan.id === 'repeat') return null; // another product, not a smaller ordering plan
+  const sorted = plans.filter((p) => p.id !== 'repeat').sort((a, b) => a.sort_order - b.sort_order);
   const i = sorted.findIndex((p) => p.id === plan.id);
   const next = i >= 0 ? sorted[i + 1] : undefined;
   if (!next) return null;

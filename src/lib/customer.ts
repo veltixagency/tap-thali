@@ -33,6 +33,8 @@ export interface TableInfo {
   /** Id of this shop's live-menu channel, and the version of the menu above. */
   live_id?: string;
   menu_version?: number;
+  /** No ordering here: this table's Repeat guests page. */
+  repeat_token?: string | null;
 }
 
 export interface BillItem {

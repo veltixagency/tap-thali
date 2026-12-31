@@ -45,7 +45,8 @@ export interface Restaurant {
   created_at: string;
 }
 
-export type PlanId = 'basic' | 'standard' | 'premium';
+/** 'repeat' = Repeat only: no ordering, just Repeat guests. */
+export type PlanId = 'basic' | 'standard' | 'premium' | 'repeat';
 export type BillingCycle = 'monthly' | 'yearly';
 
 /** A plan template (admin → Plans & prices). */
@@ -130,6 +131,10 @@ export interface DiningTable {
   qr_token: string;
   is_active: boolean;
   is_open: boolean;
+  /** Link of the Repeat guests card (/r/<token>). */
+  repeat_token?: string;
+  /** Offer QR of this table is switched off. */
+  repeat_off?: boolean;
 }
 
 export interface MenuData {

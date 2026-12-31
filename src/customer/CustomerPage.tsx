@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { featureOn } from '../lib/features';
-import { useParams } from 'react-router-dom';
+import { Link, Navigate, useParams } from 'react-router-dom';
 import {
   addLine,
   cartCount,
@@ -33,6 +33,7 @@ import {
 import { errorCode, friendlyError } from '../lib/errors';
 import { formatRupees } from '../lib/format';
 import { isNetworkError, newId, readJson, useOnline, writeJson } from '../lib/net';
+import { r } from '../lib/strings-repeat';
 import { t } from '../lib/strings';
 import { Button, EmptyState, IconBack, Skeleton } from '../ui';
 import { CartSheet } from './CartSheet';
@@ -42,6 +43,7 @@ import { MenuList } from './MenuList';
 import { CouponBox } from './CouponBox';
 import { OfferBanner, useOffers } from './OfferBanner';
 import { OrderView } from './OrderView';
+import { RepeatOnBill } from './RepeatOnBill';
 import { SoldOutNote, useMenuLive } from './liveMenu';
 
 /** An order that was pressed but has not reached the server yet (kept on the phone). */
@@ -386,6 +388,9 @@ export function CustomerPage() {
       </Shell>
     );
   }
+  // this restaurant has no ordering, only the stamp card: the same QR opens that
+  if (info.repeat_token)
+    return <Navigate to={`/r/${encodeURIComponent(info.repeat_token)}`} replace />;
   if (info.ordering_status === 'paused')
     return (
       <Shell>
@@ -494,6 +499,17 @@ export function CustomerPage() {
                 />
               ) : null
             }
+            repeatSlot={
+              bill && featureOn(info.restaurant.features, 'repeat') ? (
+                <RepeatOnBill
+                  token={token}
+                  bill={bill}
+                  guestName={name}
+                  cafe={info.restaurant.name}
+                  onChanged={loadMine}
+                />
+              ) : null
+            }
             restaurant={info.restaurant}
             queued={queued?.lines ?? null}
             cancelling={cancelling}
@@ -586,6 +602,13 @@ export function CustomerPage() {
             }
             onSetQty={(key, q) => setCart((c) => setQty(c, key, q))}
           />
+          <Link
+            to="/privacy"
+            target="_blank"
+            className="inline-flex min-h-11 items-center self-center text-sm text-muted underline underline-offset-4"
+          >
+            {r.privacyLink}
+          </Link>
         </>
       )}
 

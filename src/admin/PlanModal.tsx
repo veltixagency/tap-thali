@@ -2,14 +2,17 @@ import { useState } from 'react';
 import * as api from '../lib/api';
 import { friendlyError } from '../lib/errors';
 import { PLAN_IDS, billFor, inr, upgradeHint } from '../lib/plans';
+import { featureOn } from '../lib/features';
+import { r } from '../lib/strings-repeat';
 import { t } from '../lib/strings';
 import type { BillingCycle, Plan, PlanId, PlanPricing, Restaurant } from '../lib/types';
-import { Button, Modal, Stepper, useToast } from '../ui';
+import { Button, Modal, Stepper, Toggle, useToast } from '../ui';
 
 const PLAN_DOT: Record<PlanId, string> = {
   basic: 'bg-[#2E9E5B]',
   standard: 'bg-[#FF7A1A]',
   premium: 'bg-[#6D28D9]',
+  repeat: 'bg-[#0D7A5A]',
 };
 
 /**
@@ -34,6 +37,9 @@ export function PlanModal({
   const [planId, setPlanId] = useState<PlanId>(restaurant.plan_id ?? 'basic');
   const [cycle, setCycle] = useState<BillingCycle>(restaurant.billing_cycle ?? 'monthly');
   const [extra, setExtra] = useState(restaurant.extra_tables ?? 0);
+  // Repeat guests stays with the restaurant when its plan changes (its guests are kept either way)
+  const hadRepeat = featureOn(restaurant.features, 'repeat');
+  const [repeat, setRepeat] = useState(hadRepeat);
   const [busy, setBusy] = useState<'save' | 'renew' | null>(null);
 
   const plan = plans.find((p) => p.id === planId) ?? plans[0];
@@ -44,12 +50,19 @@ export function PlanModal({
   const dirty =
     planId !== (restaurant.plan_id ?? 'basic') ||
     cycle !== (restaurant.billing_cycle ?? 'monthly') ||
-    extra !== (restaurant.extra_tables ?? 0);
+    extra !== (restaurant.extra_tables ?? 0) ||
+    (planId !== 'repeat' && repeat !== hadRepeat);
+
+  async function savePlan() {
+    const saved = await api.adminSetPlan(restaurant.id, planId, cycle, extra);
+    if (planId !== 'repeat' && featureOn(saved.features, 'repeat') !== repeat)
+      await api.setRestaurantFeature(restaurant.id, 'repeat', repeat);
+  }
 
   async function save() {
     setBusy('save');
     try {
-      await api.adminSetPlan(restaurant.id, planId, cycle, extra);
+      await savePlan();
       toast.show(t.planSaved);
       onChanged();
       onClose();
@@ -64,7 +77,7 @@ export function PlanModal({
     setBusy('renew');
     try {
       // save first so the right billing (month / year) is used
-      if (dirty) await api.adminSetPlan(restaurant.id, planId, cycle, extra);
+      if (dirty) await savePlan();
       const { plan_expires_at } = await api.adminRenewPlan(restaurant.id);
       const until = new Date(plan_expires_at).toLocaleDateString('en-IN', {
         day: 'numeric',
@@ -88,7 +101,7 @@ export function PlanModal({
           <legend className="mb-2 text-xs font-black tracking-[0.06em] text-[#5B6072] uppercase">
             {t.planPick}
           </legend>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 gap-2">
             {PLAN_IDS.map((id) => {
               const p = plans.find((x) => x.id === id);
               if (!p) return null;
@@ -116,6 +129,10 @@ export function PlanModal({
             })}
           </div>
         </fieldset>
+
+        {planId !== 'repeat' && (
+          <Toggle label={r.repeatWithPlan} checked={repeat} onChange={setRepeat} />
+        )}
 
         <div className="flex flex-col gap-2">
           <span className="text-xs font-black tracking-[0.06em] text-[#5B6072] uppercase">

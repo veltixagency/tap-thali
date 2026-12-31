@@ -3,11 +3,13 @@ import { FEATURE_KEYS, featureOn } from '../lib/features';
 import { FeaturesModal } from './FeaturesModal';
 import { PlanModal } from './PlanModal';
 import { PlansModal } from './PlansModal';
+import { ProofModal } from './ProofModal';
 import { billFor, inr, planOf } from '../lib/plans';
 import { Navigate } from 'react-router-dom';
 import * as api from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { friendlyError } from '../lib/errors';
+import { r as rt } from '../lib/strings-repeat';
 import { t } from '../lib/strings';
 import type { Plan, PlanPricing, Restaurant } from '../lib/types';
 import { useAsync } from '../lib/useAsync';
@@ -45,6 +47,7 @@ const PLAN_PILL: Record<Plan['id'], string> = {
   basic: 'bg-[#E5F5EA] text-[#14643A]',
   standard: 'bg-[#FFE9D6] text-[#8A3D06]',
   premium: 'bg-[#EDE9FE] text-[#5B21B6]',
+  repeat: 'bg-[#D7F0E6] text-[#0D3D2E]',
 };
 
 /* ---------- plan status ---------- */
@@ -144,7 +147,11 @@ export function AdminPage() {
   return <AdminDashboard />;
 }
 
+/** What a new restaurant bought (sets its plan and switches right after it is made). */
+type Product = 'ordering' | 'repeat' | 'both';
+
 type CreatedLogin = {
+  product: Product;
   ownerEmail: string;
   tempPassword: string;
   restaurantName: string;
@@ -167,6 +174,7 @@ function AdminDashboard() {
   const [created, setCreated] = useState<CreatedLogin | null>(null);
   const [resetFor, setResetFor] = useState<Restaurant | null>(null);
   const [featuresFor, setFeaturesFor] = useState<Restaurant | null>(null);
+  const [proofFor, setProofFor] = useState<Restaurant | null>(null);
   const [myPassword, setMyPassword] = useState(false);
 
   const email = session?.user.email ?? '';
@@ -455,6 +463,7 @@ function AdminDashboard() {
                   }
                   onReset={() => setResetFor(r)}
                   onFeatures={() => setFeaturesFor(r)}
+                  onProof={() => setProofFor(r)}
                   plans={plans}
                   pricing={pricing}
                   onManagePlan={() => setPlanFor(r)}
@@ -484,6 +493,14 @@ function AdminDashboard() {
           restaurant={featuresFor}
           onClose={() => setFeaturesFor(null)}
           onChanged={() => void reload()}
+        />
+      )}
+      {proofFor && (
+        <ProofModal
+          restaurant={proofFor}
+          plan={planOf(proofFor, plans)}
+          pricing={pricing}
+          onClose={() => setProofFor(null)}
         />
       )}
       {planFor && pricing && plans.length > 0 && (
@@ -521,6 +538,7 @@ function RestaurantCard({
   onToggle,
   onReset,
   onFeatures,
+  onProof,
   plans,
   pricing,
   onManagePlan,
@@ -531,6 +549,7 @@ function RestaurantCard({
   onToggle: () => void;
   onReset: () => void;
   onFeatures: () => void;
+  onProof: () => void;
   plans: Plan[];
   pricing: PlanPricing | null;
   onManagePlan: () => void;
@@ -538,6 +557,8 @@ function RestaurantCard({
   const plan = planOf(r, plans);
   const extra = r.extra_tables ?? 0;
   const bill = plan && pricing ? billFor(plan, pricing, r.billing_cycle ?? 'monthly', extra) : null;
+  const ordering = featureOn(r.features, 'ordering');
+  const repeat = featureOn(r.features, 'repeat');
   const offCount = FEATURE_KEYS.filter((k) => !featureOn(r.features, k)).length;
   const kind = kindOf(r);
   const look = KIND_LOOK[kind];
@@ -647,14 +668,28 @@ function RestaurantCard({
         <span>⚙ {t.featuresButton}</span>
         <span
           className={`rounded-full px-2.5 py-1 text-xs font-black ${
-            offCount ? 'bg-[#FDE8E8] text-[#A3251D]' : 'bg-[#E3F4EA] text-[#1E7A44]'
+            offCount && ordering ? 'bg-[#FDE8E8] text-[#A3251D]' : 'bg-[#E3F4EA] text-[#1E7A44]'
           }`}
         >
-          {offCount
-            ? `${offCount} ${t.featuresOffCount}`
-            : `${FEATURE_KEYS.length}/${FEATURE_KEYS.length}`}
+          {!ordering
+            ? rt.onlyRepeat
+            : offCount
+              ? `${offCount} ${t.featuresOffCount}`
+              : `${FEATURE_KEYS.length}/${FEATURE_KEYS.length}`}
         </span>
       </button>
+
+      {repeat && (
+        <button
+          type="button"
+          onClick={onProof}
+          aria-label={`${rt.proof}: ${r.name}`}
+          className="flex h-[46px] items-center justify-between rounded-[13px] bg-[#0D3D2E] px-4 text-sm font-extrabold text-white hover:bg-[#14573F]"
+        >
+          {rt.proof}
+          <span aria-hidden="true">›</span>
+        </button>
+      )}
 
       <div className="flex flex-wrap gap-2">
         <button
@@ -759,7 +794,11 @@ function CreatedModal({ login, onClose }: { login: CreatedLogin; onClose: () => 
             {t.nextSteps}
           </p>
           <ol className="m-0 flex list-none flex-col gap-2 p-0">
-            {[t.nextStep1, t.nextStep2, t.nextStep3].map((step, i) => (
+            {[
+              t.nextStep1,
+              login.product === 'repeat' ? rt.nextStepRepeat : t.nextStep2,
+              t.nextStep3,
+            ].map((step, i) => (
               <li key={step} className="flex items-center gap-3 text-sm font-semibold">
                 <span className="grid size-[26px] flex-none place-items-center rounded-lg bg-[#FFE2C7] text-[13px] font-black text-[#8A3D06]">
                   {i + 1}
@@ -807,6 +846,8 @@ function AddRestaurantModal({
     ownerEmail: '',
     tableCount: '6',
   });
+  const [product, setProduct] = useState<Product>('ordering');
+  const toast = useToast();
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof form, v: string) => setForm((f) => ({ ...f, [k]: v }));
@@ -822,7 +863,15 @@ function AddRestaurantModal({
     setBusy(true);
     try {
       const res = await api.createRestaurant(parsed.data);
+      // The restaurant exists now. A problem here must not hide the owner's password.
+      try {
+        if (product === 'repeat') await api.adminSetPlan(res.restaurantId, 'repeat', 'monthly', 0);
+        if (product === 'both') await api.setRestaurantFeature(res.restaurantId, 'repeat', true);
+      } catch {
+        toast.show(rt.productPending, 'error');
+      }
       await onCreated({
+        product,
         ownerEmail: res.ownerEmail,
         tempPassword: res.tempPassword,
         restaurantName: form.restaurantName.trim(),
@@ -842,6 +891,34 @@ function AddRestaurantModal({
   return (
     <Modal open onClose={onClose} title={t.addRestaurant}>
       <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
+        <fieldset className="m-0 border-0 p-0">
+          <legend className="mb-2 text-[15px] font-bold">{rt.whichProduct}</legend>
+          <div className="flex flex-col gap-2">
+            {(
+              [
+                ['ordering', rt.featureOrdering],
+                ['repeat', rt.onlyRepeat],
+                ['both', rt.both],
+              ] as const
+            ).map(([id, label]) => (
+              <label
+                key={id}
+                className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border-2 px-4 font-bold ${
+                  product === id ? 'border-[#11121D] bg-[#FFF6EE]' : 'border-[#EFE9DD]'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="product"
+                  checked={product === id}
+                  onChange={() => setProduct(id)}
+                  className="size-5 accent-[#11121D]"
+                />
+                {label}
+              </label>
+            ))}
+          </div>
+        </fieldset>
         <Input
           label={t.restaurantName}
           value={form.restaurantName}

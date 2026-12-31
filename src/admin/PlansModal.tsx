@@ -2,6 +2,7 @@ import { useState } from 'react';
 import * as api from '../lib/api';
 import { friendlyError } from '../lib/errors';
 import { FEATURE_INFO, FEATURE_KEYS, featureOn, type FeatureKey } from '../lib/features';
+import { r } from '../lib/strings-repeat';
 import { t } from '../lib/strings';
 import type { Plan, PlanPricing, Restaurant } from '../lib/types';
 import { Button, Input, Modal, Toggle, useToast } from '../ui';
@@ -10,7 +11,11 @@ const PLAN_BORDER: Record<Plan['id'], string> = {
   basic: 'border-t-[#2E9E5B]',
   standard: 'border-t-[#FF7A1A]',
   premium: 'border-t-[#6D28D9]',
+  repeat: 'border-t-[#0D7A5A]',
 };
+
+/** Ordering plans: its parts + Repeat guests as an extra. */
+const EDIT_KEYS: FeatureKey[] = [...FEATURE_KEYS, 'repeat'];
 
 function toInt(v: string): number {
   const n = Number(v.replace(/[^\d]/g, ''));
@@ -60,7 +65,7 @@ function PlanEditor({ plan, count, onSaved }: { plan: Plan; count: number; onSav
   const [tables, setTables] = useState(String(plan.tables_included));
   const [on, setOn] = useState<Record<FeatureKey, boolean>>(
     () =>
-      Object.fromEntries(FEATURE_KEYS.map((k) => [k, featureOn(plan.features, k)])) as Record<
+      Object.fromEntries(EDIT_KEYS.map((k) => [k, featureOn(plan.features, k)])) as Record<
         FeatureKey,
         boolean
       >,
@@ -80,7 +85,7 @@ function PlanEditor({ plan, count, onSaved }: { plan: Plan; count: number; onSav
         price_month: toInt(month),
         price_year: toInt(year),
         tables_included: tablesN,
-        features: Object.fromEntries(FEATURE_KEYS.map((k) => [k, on[k]])),
+        features: Object.fromEntries(EDIT_KEYS.map((k) => [k, on[k]])),
       });
       toast.show(`${plan.name} · ${t.saved}`);
       onSaved();
@@ -121,23 +126,27 @@ function PlanEditor({ plan, count, onSaved }: { plan: Plan; count: number; onSav
           onChange={(e) => setTables(e.target.value)}
         />
       </div>
-      <div className="flex flex-col gap-1">
-        <span className="text-xs font-black tracking-[0.06em] text-[#5B6072] uppercase">
-          {t.plansFeatures}
-        </span>
-        <ul className="m-0 grid list-none grid-cols-1 gap-x-4 p-0 sm:grid-cols-2">
-          {FEATURE_KEYS.map((k) => (
-            <li key={k}>
-              <Toggle
-                label={FEATURE_INFO[k].label}
-                checked={on[k]}
-                disabled={busy}
-                onChange={(v) => setOn({ ...on, [k]: v })}
-              />
-            </li>
-          ))}
-        </ul>
-      </div>
+      {plan.id === 'repeat' ? (
+        <p className="m-0 text-sm text-[#5B6072]">{r.featureRepeatHelp}</p>
+      ) : (
+        <div className="flex flex-col gap-1">
+          <span className="text-xs font-black tracking-[0.06em] text-[#5B6072] uppercase">
+            {t.plansFeatures}
+          </span>
+          <ul className="m-0 grid list-none grid-cols-1 gap-x-4 p-0 sm:grid-cols-2">
+            {EDIT_KEYS.map((k) => (
+              <li key={k}>
+                <Toggle
+                  label={FEATURE_INFO[k].label}
+                  checked={on[k]}
+                  disabled={busy}
+                  onChange={(v) => setOn({ ...on, [k]: v })}
+                />
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <Button onClick={() => void save()} loading={busy}>
         {t.plansSave} {plan.name}
       </Button>

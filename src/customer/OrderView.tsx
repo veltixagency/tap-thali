@@ -350,7 +350,10 @@ export function OrderView({
   googleReviewUrl = null,
   ratingsOn = true,
   couponSlot = null,
+  repeatSlot = null,
 }: {
+  /** Repeat guests: use a reward on this bill, or join after paying. */
+  repeatSlot?: ReactNode;
   /** Coupon box (only passed while the bill is open and offers are allowed). */
   couponSlot?: ReactNode;
   /** Admin switch "Rating + Google review". */
@@ -443,6 +446,7 @@ export function OrderView({
         {bill.status === 'paid' && (
           <>
             <ReceiptCard download={() => downloadReceipt(bill, restaurant)} />
+            {repeatSlot}
             <GoogleReviewCard url={googleReviewUrl} />
             {ratingsOn && (
               <RateCard sessionId={bill.id} mine={myRating} onSaved={() => onRated?.()} />
@@ -605,6 +609,7 @@ export function OrderView({
 
       {rounds.length > 0 && <Rounds rounds={rounds} onAskCancel={onAskCancel} />}
 
+      {repeatSlot}
       {couponSlot}
 
       {bill && hasAccepted && (

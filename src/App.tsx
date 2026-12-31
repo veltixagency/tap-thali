@@ -73,6 +73,8 @@ const owner = () => import('./owner/routes');
 const CustomerPage = lazyNamed(() => import('./customer/CustomerPage'), 'CustomerPage');
 const AdminPage = lazyNamed(() => import('./admin/AdminPage'), 'AdminPage');
 const ParcelPage = lazyNamed(() => import('./customer/ParcelPage'), 'ParcelPage');
+const RepeatPage = lazyNamed(() => import('./customer/RepeatPage'), 'RepeatPage');
+const PrivacyPage = lazyNamed(() => import('./customer/PrivacyPage'), 'PrivacyPage');
 const LoginPage = lazyNamed(owner, 'LoginPage');
 const PasswordRoute = lazyNamed(owner, 'PasswordRoute');
 const OwnerLayout = lazyNamed(owner, 'OwnerLayout');
@@ -84,6 +86,13 @@ const SettingsPage = lazyNamed(owner, 'SettingsPage');
 const HistoryPage = lazyNamed(owner, 'HistoryPage');
 const AnalyticsPage = lazyNamed(owner, 'AnalyticsPage');
 const CouponsPage = lazyNamed(owner, 'CouponsPage');
+const RepeatLayout = lazyNamed(owner, 'RepeatLayout');
+const RepeatTodayPage = lazyNamed(owner, 'RepeatTodayPage');
+const RepeatGuestsPage = lazyNamed(owner, 'RepeatGuestsPage');
+const RepeatOffersPage = lazyNamed(owner, 'RepeatOffersPage');
+const RepeatCardsPage = lazyNamed(owner, 'RepeatCardsPage');
+const RepeatPrintPage = lazyNamed(owner, 'RepeatPrintPage');
+const RepeatReportPage = lazyNamed(owner, 'RepeatReportPage');
 
 function Load({ children }: { children: ReactNode }) {
   return (
@@ -125,6 +134,22 @@ const routes = [
     element: (
       <Load>
         <ParcelPage />
+      </Load>
+    ),
+  },
+  {
+    path: '/r/:token',
+    element: (
+      <Load>
+        <RepeatPage />
+      </Load>
+    ),
+  },
+  {
+    path: '/privacy',
+    element: (
+      <Load>
+        <PrivacyPage />
       </Load>
     ),
   },
@@ -207,6 +232,64 @@ const routes = [
             <CouponsPage />
           </Load>
         ),
+      },
+      {
+        path: 'repeat',
+        element: (
+          <Load>
+            <RepeatLayout />
+          </Load>
+        ),
+        children: [
+          {
+            index: true,
+            element: (
+              <Load>
+                <RepeatTodayPage />
+              </Load>
+            ),
+          },
+          {
+            path: 'guests',
+            element: (
+              <Load>
+                <RepeatGuestsPage />
+              </Load>
+            ),
+          },
+          {
+            path: 'offers',
+            element: (
+              <Load>
+                <RepeatOffersPage />
+              </Load>
+            ),
+          },
+          {
+            path: 'cards',
+            element: (
+              <Load>
+                <RepeatCardsPage />
+              </Load>
+            ),
+          },
+          {
+            path: 'cards/print',
+            element: (
+              <Load>
+                <RepeatPrintPage />
+              </Load>
+            ),
+          },
+          {
+            path: 'report',
+            element: (
+              <Load>
+                <RepeatReportPage />
+              </Load>
+            ),
+          },
+        ],
       },
       {
         path: 'settings',

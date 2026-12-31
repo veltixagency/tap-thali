@@ -142,17 +142,23 @@ export function SettingsPage() {
   const wifiOn = featureOn(restaurant.features, 'wifi');
   const reviewsOn = featureOn(restaurant.features, 'reviews');
   const kotOn = featureOn(restaurant.features, 'kot');
+  // Repeat guests only: no payment, GST or ordering settings to show
+  const orderingOn = featureOn(restaurant.features, 'ordering');
   const nav = [
     ...(isOwner
       ? [
           { id: 'restaurant', label: t.restaurantSection },
-          { id: 'payment', label: t.paymentSection },
-          { id: 'gst', label: t.gstSection },
-          { id: 'ordering', label: t.orderingSection },
+          ...(orderingOn
+            ? [
+                { id: 'payment', label: t.paymentSection },
+                { id: 'gst', label: t.gstSection },
+                { id: 'ordering', label: t.orderingSection },
+              ]
+            : []),
           ...(wifiOn ? [{ id: 'wifi', label: t.wifiSection }] : []),
           ...(reviewsOn ? [{ id: 'reviews', label: t.reviewSection }] : []),
           { id: 'staff', label: t.staffSection },
-          { id: 'blocked', label: t.blockedSection },
+          ...(orderingOn ? [{ id: 'blocked', label: t.blockedSection }] : []),
         ]
       : []),
     ...(kotOn ? [{ id: 'kot', label: t.kotSection }] : []),
@@ -317,127 +323,139 @@ export function SettingsPage() {
                 </div>
               </SettingsCard>
 
-              <SettingsCard
-                id="payment"
-                icon={<IconWallet size={22} />}
-                tone="green"
-                title={t.paymentSection}
-                help={t.paymentHelp}
-              >
-                <div className="flex flex-col gap-4">
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <Input
-                      label={t.upiId}
-                      help={t.upiIdHelp}
-                      value={form.upi_id}
-                      onChange={(e) => set('upi_id', e.target.value)}
-                      error={errors.upi_id}
-                      autoCapitalize="none"
-                    />
-                    <Input
-                      label={t.upiPayee}
-                      value={form.upi_payee_name}
-                      onChange={(e) => set('upi_payee_name', e.target.value)}
-                      error={errors.upi_payee_name}
-                      maxLength={60}
-                    />
-                  </div>
-                  {parcelOn && (
-                    <fieldset className="rounded-2xl bg-surface-2 p-4">
-                      <legend className="sr-only">{t.parcelPayTitle}</legend>
-                      <p aria-hidden className="mb-3 font-bold">
-                        🛍 {t.parcelPayTitle}
-                      </p>
-                      <div className="grid gap-2 sm:grid-cols-2">
-                        {(
-                          [
-                            { id: 'before', label: t.parcelPayBefore, help: t.parcelPayBeforeHelp },
-                            { id: 'pickup', label: t.parcelPayPickup, help: t.parcelPayPickupHelp },
-                          ] as const
-                        ).map((o) => (
-                          <label
-                            key={o.id}
-                            className={`flex min-h-11 cursor-pointer gap-3 rounded-2xl border-2 bg-surface p-3 transition ${
-                              form.parcel_pay_mode === o.id
-                                ? 'border-[#6d4aff] shadow-card'
-                                : 'border-transparent'
-                            }`}
-                          >
-                            <input
-                              type="radio"
-                              name="parcel_pay_mode"
-                              value={o.id}
-                              checked={form.parcel_pay_mode === o.id}
-                              onChange={() => set('parcel_pay_mode', o.id)}
-                              className="mt-1 h-5 w-5 shrink-0 accent-[#6d4aff]"
-                            />
-                            <span>
-                              <span className="block font-extrabold">{o.label}</span>
-                              <span className="block text-sm text-muted">{o.help}</span>
-                            </span>
-                          </label>
-                        ))}
+              {orderingOn && (
+                <>
+                  <SettingsCard
+                    id="payment"
+                    icon={<IconWallet size={22} />}
+                    tone="green"
+                    title={t.paymentSection}
+                    help={t.paymentHelp}
+                  >
+                    <div className="flex flex-col gap-4">
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        <Input
+                          label={t.upiId}
+                          help={t.upiIdHelp}
+                          value={form.upi_id}
+                          onChange={(e) => set('upi_id', e.target.value)}
+                          error={errors.upi_id}
+                          autoCapitalize="none"
+                        />
+                        <Input
+                          label={t.upiPayee}
+                          value={form.upi_payee_name}
+                          onChange={(e) => set('upi_payee_name', e.target.value)}
+                          error={errors.upi_payee_name}
+                          maxLength={60}
+                        />
                       </div>
-                      {form.parcel_pay_mode !== restaurant.parcel_pay_mode && (
-                        <p className="mt-2 text-sm font-semibold text-ink-2">
-                          {t.parcelPayChangeNote}
-                        </p>
+                      {parcelOn && (
+                        <fieldset className="rounded-2xl bg-surface-2 p-4">
+                          <legend className="sr-only">{t.parcelPayTitle}</legend>
+                          <p aria-hidden className="mb-3 font-bold">
+                            🛍 {t.parcelPayTitle}
+                          </p>
+                          <div className="grid gap-2 sm:grid-cols-2">
+                            {(
+                              [
+                                {
+                                  id: 'before',
+                                  label: t.parcelPayBefore,
+                                  help: t.parcelPayBeforeHelp,
+                                },
+                                {
+                                  id: 'pickup',
+                                  label: t.parcelPayPickup,
+                                  help: t.parcelPayPickupHelp,
+                                },
+                              ] as const
+                            ).map((o) => (
+                              <label
+                                key={o.id}
+                                className={`flex min-h-11 cursor-pointer gap-3 rounded-2xl border-2 bg-surface p-3 transition ${
+                                  form.parcel_pay_mode === o.id
+                                    ? 'border-[#6d4aff] shadow-card'
+                                    : 'border-transparent'
+                                }`}
+                              >
+                                <input
+                                  type="radio"
+                                  name="parcel_pay_mode"
+                                  value={o.id}
+                                  checked={form.parcel_pay_mode === o.id}
+                                  onChange={() => set('parcel_pay_mode', o.id)}
+                                  className="mt-1 h-5 w-5 shrink-0 accent-[#6d4aff]"
+                                />
+                                <span>
+                                  <span className="block font-extrabold">{o.label}</span>
+                                  <span className="block text-sm text-muted">{o.help}</span>
+                                </span>
+                              </label>
+                            ))}
+                          </div>
+                          {form.parcel_pay_mode !== restaurant.parcel_pay_mode && (
+                            <p className="mt-2 text-sm font-semibold text-ink-2">
+                              {t.parcelPayChangeNote}
+                            </p>
+                          )}
+                        </fieldset>
                       )}
-                    </fieldset>
-                  )}
-                </div>
-              </SettingsCard>
-
-              <GstCard
-                registered={form.gst_registered}
-                gstin={form.gstin}
-                rate={form.tax_percent}
-                errors={errors}
-                onRegistered={(v) => {
-                  set('gst_registered', v);
-                  if (v && Number(form.tax_percent) <= 0) set('tax_percent', '5');
-                }}
-                onGstin={(v) => set('gstin', v)}
-                onRate={(v) => set('tax_percent', v)}
-              />
-
-              <SettingsCard
-                id="ordering"
-                icon={<IconPin size={22} />}
-                tone="blue"
-                title={t.orderingSection}
-                help={t.orderingHelp}
-              >
-                <Toggle
-                  label={t.strictMode}
-                  description={t.strictModeHelp}
-                  checked={form.strict_mode}
-                  onChange={(v) => set('strict_mode', v)}
-                />
-                <div className="mt-4 rounded-2xl bg-surface-2 p-4">
-                  <h3 className="font-bold">{t.locationSection}</h3>
-                  <p className="mb-3 text-sm text-muted">{t.locationHelp}</p>
-                  <div className="flex flex-wrap items-end gap-3">
-                    <Button variant="secondary" loading={locating} onClick={useLocation}>
-                      📍 {t.useMyLocation}
-                    </Button>
-                    <span className="min-h-11 content-center text-sm font-semibold text-muted">
-                      {geo.lat !== null && geo.lng !== null
-                        ? `${geo.lat}, ${geo.lng}`
-                        : t.locationNotSet}
-                    </span>
-                    <div className="w-36">
-                      <Input
-                        label={t.radius}
-                        inputMode="numeric"
-                        value={form.geo_radius_m}
-                        onChange={(e) => set('geo_radius_m', e.target.value)}
-                        error={errors.geo_radius_m}
-                      />
                     </div>
-                  </div>
-                </div>
-              </SettingsCard>
+                  </SettingsCard>
+
+                  <GstCard
+                    registered={form.gst_registered}
+                    gstin={form.gstin}
+                    rate={form.tax_percent}
+                    errors={errors}
+                    onRegistered={(v) => {
+                      set('gst_registered', v);
+                      if (v && Number(form.tax_percent) <= 0) set('tax_percent', '5');
+                    }}
+                    onGstin={(v) => set('gstin', v)}
+                    onRate={(v) => set('tax_percent', v)}
+                  />
+
+                  <SettingsCard
+                    id="ordering"
+                    icon={<IconPin size={22} />}
+                    tone="blue"
+                    title={t.orderingSection}
+                    help={t.orderingHelp}
+                  >
+                    <Toggle
+                      label={t.strictMode}
+                      description={t.strictModeHelp}
+                      checked={form.strict_mode}
+                      onChange={(v) => set('strict_mode', v)}
+                    />
+                    <div className="mt-4 rounded-2xl bg-surface-2 p-4">
+                      <h3 className="font-bold">{t.locationSection}</h3>
+                      <p className="mb-3 text-sm text-muted">{t.locationHelp}</p>
+                      <div className="flex flex-wrap items-end gap-3">
+                        <Button variant="secondary" loading={locating} onClick={useLocation}>
+                          📍 {t.useMyLocation}
+                        </Button>
+                        <span className="min-h-11 content-center text-sm font-semibold text-muted">
+                          {geo.lat !== null && geo.lng !== null
+                            ? `${geo.lat}, ${geo.lng}`
+                            : t.locationNotSet}
+                        </span>
+                        <div className="w-36">
+                          <Input
+                            label={t.radius}
+                            inputMode="numeric"
+                            value={form.geo_radius_m}
+                            onChange={(e) => set('geo_radius_m', e.target.value)}
+                            error={errors.geo_radius_m}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </SettingsCard>
+                </>
+              )}
 
               {wifiOn && (
                 <SettingsCard
@@ -506,7 +524,7 @@ export function SettingsPage() {
           )}
 
           {isOwner && <StaffSection />}
-          {isOwner && <BlockedSection />}
+          {isOwner && orderingOn && <BlockedSection />}
 
           <KotCard />
 

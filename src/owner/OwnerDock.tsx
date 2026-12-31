@@ -17,6 +17,8 @@ export interface DockItem {
   end?: boolean;
   /** Phones: these sit behind "More". */
   more?: boolean;
+  /** Not for staff logins. */
+  ownerOnly?: boolean;
 }
 
 /**
