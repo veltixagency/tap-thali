@@ -14,6 +14,8 @@ import { IconEye, IconEyeOff, Spinner } from '../ui';
 
 const YELLOW = '#FFB703';
 
+const LOGIN_WAIT_MS = 15_000;
+
 export function LoginPage() {
   const { status, staff, isAdmin, signIn, signedOutForIdle } = useAuth();
   const [email, setEmail] = useState('');
@@ -45,7 +47,13 @@ export function LoginPage() {
     }
     setBusy(true);
     try {
-      await signIn(parsed.data.email, parsed.data.password);
+      // A server that never answers must not leave the button turning for ever.
+      await Promise.race([
+        signIn(parsed.data.email, parsed.data.password),
+        new Promise<never>((_, reject) => {
+          window.setTimeout(() => reject(new TypeError('Failed to fetch')), LOGIN_WAIT_MS);
+        }),
+      ]);
     } catch (err) {
       setError(friendlyError(err));
     } finally {
@@ -102,28 +110,14 @@ export function LoginPage() {
       <div className="relative mx-auto flex min-h-dvh max-w-[1240px] flex-col px-7 pt-[72px] pb-9 md:px-10 md:pt-8 md:pb-12">
         {/* desktop top bar */}
         <div className="hidden items-center gap-3 md:flex">
-          <span className="grid size-10 place-items-center rounded-full" style={{ background: YELLOW }} aria-hidden="true">
-            <PlateIcon size={22} />
-          </span>
+          <BrandLogo className="size-12" />
           <span className="text-xl font-extrabold">{t.brandName}</span>
         </div>
 
         <div className="flex flex-1 flex-col items-center md:flex-row md:flex-wrap md:items-center md:gap-[72px] md:py-14">
           <section className="flex w-full max-w-[400px] flex-col items-center md:max-w-[440px] md:items-stretch md:gap-7 md:rounded-3xl md:border md:border-white/10 md:bg-[#17181D] md:p-10 md:shadow-[0_24px_48px_rgba(0,0,0,0.35)]">
             {/* logo */}
-            <span
-              aria-hidden="true"
-              className="grid size-[84px] place-items-center rounded-full bg-white shadow-[0_0_0_8px_rgba(255,255,255,0.35),0_14px_30px_rgba(120,80,0,0.25)] md:hidden"
-            >
-              <PlateIcon size={46} />
-            </span>
-            <span
-              aria-hidden="true"
-              className="hidden size-11 place-items-center rounded-xl md:grid"
-              style={{ background: YELLOW }}
-            >
-              <PlateIcon size={24} />
-            </span>
+            <BrandLogo className="size-32 shadow-[0_0_0_8px_rgba(255,255,255,0.35),0_14px_30px_rgba(120,80,0,0.25)] md:size-24 md:shadow-none" />
 
             <div className="mt-5 flex flex-col items-center gap-2 text-center md:mt-0 md:items-start md:gap-1.5 md:text-left">
               <span className="text-xs font-extrabold tracking-[0.2em] uppercase md:hidden">{t.brandName}</span>
@@ -264,13 +258,10 @@ export function LoginPage() {
   );
 }
 
-function PlateIcon({ size }: { size: number }) {
+/** Round Tap Thali logo: public/images/logo.webp */
+function BrandLogo({ className }: { className: string }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="#11121D" strokeWidth="1.9" aria-hidden="true">
-      <circle cx="12" cy="12" r="9" />
-      <circle cx="12" cy="12" r="5.5" />
-      <circle cx="12" cy="12" r="1.4" fill="#11121D" />
-    </svg>
+    <img src="/images/logo.webp" alt="" draggable={false} className={`rounded-full object-cover ${className}`} />
   );
 }
 
