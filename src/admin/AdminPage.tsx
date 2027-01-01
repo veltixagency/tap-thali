@@ -248,21 +248,14 @@ function AdminDashboard() {
             className="flex flex-wrap items-center justify-between gap-3 rounded-[22px] border border-white/10 bg-white/[0.06] py-2.5 pr-2.5 pl-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_18px_40px_rgba(0,0,0,0.25)] backdrop-blur-md"
           >
             <div className="flex items-center gap-3.5">
-              <div className="grid size-[42px] place-items-center rounded-[14px] bg-[#FF7A1A] shadow-[0_6px_16px_rgba(255,122,26,0.35)]">
-                <svg
-                  width="24"
-                  height="24"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="#11121D"
-                  strokeWidth="2.2"
-                  aria-hidden="true"
-                >
-                  <circle cx="12" cy="12" r="9" />
-                  <circle cx="12" cy="12" r="5.5" />
-                  <circle cx="12" cy="12" r="1.6" fill="#11121D" />
-                </svg>
-              </div>
+                            <img
+                src="/icons/icon-192.png"
+                alt=""
+                width={56}
+                height={56}
+                draggable={false}
+                className="size-14 object-contain"
+              />
               <span className="text-xl font-black tracking-tight text-white">{t.brandName}</span>
               <span aria-hidden="true" className="hidden h-[22px] w-px bg-white/15 sm:block" />
               <span className="hidden text-sm font-bold text-[#B9BCCB] sm:block">
